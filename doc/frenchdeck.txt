@@ -437,43 +437,45 @@ are listed side by side so you can transition to universal Neovim digraphs
 at your own pace (digraphs work everywhere in Neovim, even outside French
 buffers).
 
-    Char   LaTeX (`lmap`)          Neovim Digraph (`<C-k>...`)   Accent ~
-    `é`    `\'e`                   `<C-k>e'`                     acute (aigu)
-    `É`    `\'E`                   `<C-k>E'`                     acute (cap)
-    `à`    `` \`a ``               `<C-k>a!`                     grave
-    `À`    `` \`A ``               `<C-k>A!`                     grave (cap)
-    `è`    `` \`e ``               `<C-k>e!`                     grave
-    `È`    `` \`E ``               `<C-k>E!`                     grave (cap)
-    `ù`    `` \`u ``               `<C-k>u!`                     grave
-    `Ù`    `` \`U ``               `<C-k>U!`                     grave (cap)
-    `â`    `\^a`                   `<C-k>a>`                     circumflex
-    `Â`    `\^A`                   `<C-k>A>`                     circumflex (cap)
-    `ê`    `\^e`                   `<C-k>e>`                     circumflex
-    `Ê`    `\^E`                   `<C-k>E>`                     circumflex (cap)
-    `î`    `\^i`                   `<C-k>i>`                     circumflex
-    `Î`    `\^I`                   `<C-k>I>`                     circumflex (cap)
-    `ô`    `\^o`                   `<C-k>o>`                     circumflex
-    `Ô`    `\^O`                   `<C-k>O>`                     circumflex (cap)
-    `û`    `\^u`                   `<C-k>u>`                     circumflex
-    `Û`    `\^U`                   `<C-k>U>`                     circumflex (cap)
-    `ë`    `\"e`                   `<C-k>e:`                     diaeresis (tréma)
-    `Ë`    `\"E`                   `<C-k>E:`                     diaeresis (cap)
-    `ï`    `\"i`                   `<C-k>i:`                     diaeresis
-    `Ï`    `\"I`                   `<C-k>I:`                     diaeresis (cap)
-    `ü`    `\"u`                   `<C-k>u:`                     diaeresis
-    `Ü`    `\"U`                   `<C-k>U:`                     diaeresis (cap)
-    `ÿ`    `\"y`                   `<C-k>y:`                     diaeresis
-    `Ÿ`    `\"Y`                   `<C-k>Y:`                     diaeresis (cap)
-    `ç`    `\cc` / `\,c` / `\c{c}` `<C-k>c,`                     cedilla (cédille)
-    `Ç`    `\cC` / `\,C` / `\c{C}` `<C-k>C,`                     cedilla (cap)
-    `œ`    `\oe`                   `<C-k>oe`                     ligature
-    `Œ`    `\OE`                   `<C-k>OE`                     ligature (cap)
-    `æ`    `\ae`                   `<C-k>ae`                     ligature
-    `Æ`    `\AE`                   `<C-k>AE`                     ligature (cap)
-    `«`    `\<<`                   `<C-k><<`                     left guillemet
-    `»`    `\>>`                   `<C-k>>>`                     right guillemet
-    `\`    `\\`                    (literal backslash)
-
+Reference table (LaTeX `lmap` vs built-in Neovim `<C-k>` digraphs): >
+    Char   LaTeX (lmap)            Neovim Digraph (<C-k>...)   Accent
+    ----   ----------------------  -------------------------   ---------------
+    é      \'e                     <C-k>e'                     acute (aigu)
+    É      \'E                     <C-k>E'                     acute (cap)
+    à      \`a                     <C-k>a!                     grave
+    À      \`A                     <C-k>A!                     grave (cap)
+    è      \`e                     <C-k>e!                     grave
+    È      \`E                     <C-k>E!                     grave (cap)
+    ù      \`u                     <C-k>u!                     grave
+    Ù      \`U                     <C-k>U!                     grave (cap)
+    â      \^a                     <C-k>a>                     circumflex
+    Â      \^A                     <C-k>A>                     circumflex (cap)
+    ê      \^e                     <C-k>e>                     circumflex
+    Ê      \^E                     <C-k>E>                     circumflex (cap)
+    î      \^i                     <C-k>i>                     circumflex
+    Î      \^I                     <C-k>I>                     circumflex (cap)
+    ô      \^o                     <C-k>o>                     circumflex
+    Ô      \^O                     <C-k>O>                     circumflex (cap)
+    û      \^u                     <C-k>u>                     circumflex
+    Û      \^U                     <C-k>U>                     circumflex (cap)
+    ë      \"e                     <C-k>e:                     diaeresis (tréma)
+    Ë      \"E                     <C-k>E:                     diaeresis (cap)
+    ï      \"i                     <C-k>i:                     diaeresis
+    Ï      \"I                     <C-k>I:                     diaeresis (cap)
+    ü      \"u                     <C-k>u:                     diaeresis
+    Ü      \"U                     <C-k>U:                     diaeresis (cap)
+    ÿ      \"y                     <C-k>y:                     diaeresis
+    Ÿ      \"Y                     <C-k>Y:                     diaeresis (cap)
+    ç      \cc  /  \,c  /  \c{c}   <C-k>c,                     cedilla (cédille)
+    Ç      \cC  /  \,C  /  \c{C}   <C-k>C,                     cedilla (cap)
+    œ      \oe                     <C-k>oe                     ligature
+    Œ      \OE                     <C-k>OE                     ligature (cap)
+    æ      \ae                     <C-k>ae                     ligature
+    Æ      \AE                     <C-k>AE                     ligature (cap)
+    «      \<<                     <C-k><<                     left guillemet
+    »      \>>                     <C-k>>>                     right guillemet
+    \      \\                      (literal backslash)
+<
 Digraph pattern mnemonic:
     - Acute (`é`)       = letter + `'`  (same as LaTeX)
     - Grave (`à è ù`)   = letter + `!`  (think downward stroke)
@@ -482,14 +484,14 @@ Digraph pattern mnemonic:
     - Cedilla (`ç`)     = `c` + `,`     (tail under `c`)
     - Ligatures (`œ æ`) = both letters (`oe`, `ae`)
 
-Examples (LaTeX `lmap`):
-    `Comment \cca va ?`  ->  `Comment ça va ?`
-    `caf\'e`             ->  `café`
-    `c\oeur`             ->  `cœur`
-    `tr\`es bien`        ->  `très bien`
-    `\^etre`             ->  `être`
-    `No\"el`             ->  `Noël`
-
+Examples (LaTeX `lmap`): >
+    Comment \cca va ?    ->  Comment ça va ?
+    caf\'e               ->  café
+    c\oeur               ->  cœur
+    tr\`es bien          ->  très bien
+    \^etre               ->  être
+    No\"el               ->  Noël
+<
 Disable by default via `require("frenchdeck").setup({ latex_accents = false })`.
 
 ==============================================================================
