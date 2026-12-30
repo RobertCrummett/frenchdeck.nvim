@@ -45,7 +45,12 @@ one-card-at-a-time Duolingo-style practice buffer (zero YAML clutter): >vim
     :FrenchUnits                 " Pick any CEFR lesson (A1 -> C2)
 <
 Inside the 1-card practice buffer (`filetype=frenchcard`), only ONE card
-appears at a time with a clear `TASK:` and single-key controls:
+appears at a time with a clear `TASK:`, a live activity spinner when audio
+or mic recording is running, and a context-aware footer showing ONLY the
+3-4 keys needed right now (press `?` to expand all keys, `<Esc>` to stop
+active audio). A persistent background Python worker (`learn.worker`) keeps
+your curriculum, SQLite DB, and Kokoro TTS hot in memory and pre-caches the
+current + next card's audio in the background for near-instant playback:
 
     Key            Action ~
     `<Enter>`      Run the primary exercise (ear check, cloze/type, or next!)

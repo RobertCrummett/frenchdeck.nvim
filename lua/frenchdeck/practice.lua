@@ -1,26 +1,15 @@
--- Distraction-free, 1-card-at-a-time Duolingo-style practice buffer for Neovim.
--- Built around CLT (minimal chrome), Audio-First dual-coding, Progressive Hints, Visual Pitch & A/B self-replay.
+-- Distraction-free, lightning-fast 1-card-at-a-time Duolingo-style practice buffer.
+-- Uses persistent hot-model Python worker, live spinner, strict prompt re-entrancy lock, and context-aware minimal footer.
 local M = {}
+
+local _SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
 local function fd()
   return require("frenchdeck")
 end
 
-local function run_learn(root, args)
-  local cmd = { fd().find_python(root), "-m", "learn" }
-  vim.list_extend(cmd, args)
-  local res = vim.system(cmd, { cwd = root, text = true }):wait()
-  return (res.stdout or ""):gsub("%s+$", ""), (res.stderr or ""):gsub("%s+$", ""), res.code or 0
-end
-
-local function run_learn_async(root, args, cb)
-  local cmd = { fd().find_python(root), "-m", "learn" }
-  vim.list_extend(cmd, args)
-  vim.system(cmd, { cwd = root, text = true }, function(res)
-    vim.schedule(function()
-      cb((res.stdout or ""):gsub("%s+$", ""), (res.stderr or ""):gsub("%s+$", ""), res.code or 0)
-    end)
-  end)
+local function worker()
+  return require("frenchdeck.worker")
 end
 
 local function wrap_indent(text, prefix, width)
@@ -44,26 +33,13 @@ local function wrap_indent(text, prefix, width)
   return out
 end
 
---- Build a progressive hint string (level 1 = first letters, level 2 = first half).
 local function build_hint_text(target, level)
   if not target or target == "" then
     return ""
   end
   local chars = vim.fn.split(target, "\\zs")
   local n = #chars
-  if level == 1 then
-    local show = math.min(2, math.max(1, math.floor(n / 4)))
-    local out = {}
-    for i = 1, n do
-      if i <= show or chars[i]:match("[%s%p]") then
-        table.insert(out, chars[i])
-      else
-        table.insert(out, "_")
-      end
-    end
-    return table.concat(out)
-  end
-  local show = math.max(2, math.ceil(n * 0.5))
+  local show = level == 1 and math.min(2, math.max(1, math.floor(n / 4))) or math.max(2, math.ceil(n * 0.5))
   local out = {}
   for i = 1, n do
     if i <= show or chars[i]:match("[%s%p]") then
@@ -75,7 +51,66 @@ local function build_hint_text(target, level)
   return table.concat(out)
 end
 
---- Auto-play cached French audio silently if Audio-First is enabled (zero GPU wake).
+local render -- forward declaration
+
+local function stop_spinner(state)
+  if state.spin_timer then
+    pcall(function()
+      state.spin_timer:stop()
+      state.spin_timer:close()
+    end)
+    state.spin_timer = nil
+  end
+end
+
+local function set_activity(state, msg, is_busy)
+  state.status_text = msg or ""
+  state.busy = is_busy == true
+  if state.busy then
+    if not state.spin_timer then
+      state.spin_idx = 1
+      local t = vim.uv.new_timer()
+      state.spin_timer = t
+      t:start(100, 100, function()
+        vim.schedule(function()
+          if not state.busy or not vim.api.nvim_buf_is_valid(state.buf) then
+            stop_spinner(state)
+            return
+          end
+          state.spin_idx = (state.spin_idx % #_SPINNER) + 1
+          render(state)
+        end)
+      end)
+    end
+  else
+    stop_spinner(state)
+  end
+  render(state)
+end
+
+--- Pre-prime current and next card audio in the background so playback is instant.
+local function prime_nearby_cards(state)
+  local texts = {}
+  for offset = 0, 1 do
+    local c = state.cards[state.idx + offset]
+    if c then
+      if c.fr_written and c.fr_written ~= "" then
+        table.insert(texts, c.fr_written)
+      end
+      if c.fr_spoken and c.fr_spoken ~= vim.NIL and c.fr_spoken ~= "" and c.fr_spoken ~= c.fr_written then
+        table.insert(texts, c.fr_spoken)
+      end
+      if c.minimal_pair and c.minimal_pair ~= vim.NIL then
+        if c.minimal_pair.a_fr then table.insert(texts, c.minimal_pair.a_fr) end
+        if c.minimal_pair.b_fr then table.insert(texts, c.minimal_pair.b_fr) end
+      end
+    end
+  end
+  if #texts > 0 then
+    worker().call(state.root, "prime", { texts = texts })
+  end
+end
+
 local function maybe_autoplay_cached(state)
   if not state.audio_first then
     return
@@ -88,14 +123,31 @@ local function maybe_autoplay_cached(state)
       and card.fr_spoken
       or card.fr_written
   if fr and fr ~= "" then
-    run_learn_async(state.root, { "--speak", fr, "--cached-only" }, function() end)
+    worker().call(state.root, "speak", { text = fr, slow = false, cached_only = true })
   end
 end
 
---- Render the current single card cleanly inside the practice buffer.
----@param state table
-local function render(state)
+--- Context-aware minimal footer: show ONLY the 3-4 commands needed right now.
+local function context_footer(state, card)
+  local is_mp = card.minimal_pair and card.minimal_pair ~= vim.NIL
+  if state.busy then
+    return "  Working...  [Esc] Cancel audio   [q] Quit"
+  end
+  if state.did_speak then
+    return "  [A] Native vs You   [v] Retry Speak   [Enter] Next   [?] More"
+  end
+  if state.passed_this_card or state.revealed then
+    return "  [Enter] Next   [r/s] Audio   [v] Speak   [?] More"
+  end
+  if is_mp then
+    return "  [Enter] Hear & Pick (A/B)   [Space] Reveal   [Tab] Next   [?] More"
+  end
+  return "  [Enter] Answer   [H] Hint   [r] Listen   [Space] Reveal   [?] More"
+end
+
+render = function(state)
   if not vim.api.nvim_buf_is_valid(state.buf) then
+    stop_spinner(state)
     return
   end
   local card = state.cards[state.idx]
@@ -113,27 +165,34 @@ local function render(state)
   local lines = {}
   local rule = "  " .. string.rep("─", 70)
 
-  local reg_badge = reg == "spoken" and "SPOKEN" or "WRITTEN"
-  local af_badge = state.audio_first and " [AUDIO-FIRST]" or ""
+  local live = ""
+  if state.busy and state.status_text ~= "" then
+    live = "   " .. _SPINNER[state.spin_idx or 1] .. " " .. state.status_text
+  elseif state.status_text ~= "" then
+    live = "   • " .. state.status_text
+  end
+
   local header = string.format(
-    "  [%s] %s   (%d / %d)   [%s] [%s]%s",
+    "  [%s] %s   (%d / %d)   [%s]%s",
     card.cefr or state.cefr,
     state.title,
     state.idx,
     #state.cards,
     card.badge or "new",
-    reg_badge,
-    af_badge
+    live
   )
   table.insert(lines, "")
   table.insert(lines, header)
   table.insert(lines, rule)
   table.insert(lines, "")
 
-  -- Actionable single-task view
   if card.minimal_pair and card.minimal_pair ~= vim.NIL then
     local mp = card.minimal_pair
-    table.insert(lines, "  TASK: Ear Training (HVPT) — press <Enter> to hear a talker, then pick (A) or (B)")
+    if state.passed_this_card then
+      table.insert(lines, "  TASK: Nice ear! Press <Enter> for the next card.")
+    else
+      table.insert(lines, "  TASK: Ear Training — press <Enter> to hear a clip, then pick (A) or (B)")
+    end
     table.insert(lines, "")
     if mp.contrast and mp.contrast ~= "" then
       table.insert(lines, "  Pattern:  " .. mp.contrast)
@@ -151,18 +210,13 @@ local function render(state)
   else
     local is_cloze = card.masked and card.masked ~= "" and card.cloze_answer and card.cloze_answer ~= vim.NIL
     if state.passed_this_card then
-      table.insert(lines, "  TASK: Completed! Press <Enter> or <Tab> for the next card.")
+      table.insert(lines, "  TASK: Done! Press <Enter> for the next card.")
     elseif is_cloze then
-      table.insert(lines, "  TASK: Press <Enter> to fill in the blank  ([H] hint, [r] listen, <Space> reveal)")
+      table.insert(lines, "  TASK: Fill in the blank")
     else
-      table.insert(lines, "  TASK: Press <Enter> to type in French  ([H] hint, [r] listen, [v] speak)")
+      table.insert(lines, "  TASK: Translate into French")
     end
     table.insert(lines, "")
-
-    if card.is_variant then
-      table.insert(lines, "  (Fresh everyday variant — testing the grammar pattern, not rote memory)")
-      table.insert(lines, "")
-    end
 
     for _, l in ipairs(wrap_indent('"' .. (card.en or "") .. '"', "  Prompt:   ", 74)) do
       table.insert(lines, l)
@@ -176,12 +230,10 @@ local function render(state)
       table.insert(lines, "")
     end
 
-    -- Progressive Hint Ladder (CLT scaffolding)
     if state.hint_level > 0 and not state.revealed then
       local target = is_cloze and card.cloze_answer or fr_main
       local hint_str = build_hint_text(target, state.hint_level)
-      local tag = state.hint_level == 1 and " (Hint 1/2 — press [H] again for slow audio + more)" or " (Hint 2/2 — playing 0.72x slow)"
-      table.insert(lines, "  Hint:     " .. hint_str .. tag)
+      table.insert(lines, "  Hint:     " .. hint_str)
       if card.pattern and card.pattern ~= "" then
         for _, l in ipairs(wrap_indent(card.pattern, "  Pattern:  ", 74)) do
           table.insert(lines, l)
@@ -252,14 +304,14 @@ local function render(state)
     end
   end
 
-  -- Minimal single-line footer by default (press [?] to expand full keys)
   table.insert(lines, "")
   table.insert(lines, rule)
-  table.insert(lines, "  [Enter] Practice   [Space] Reveal   [H] Hint   [Tab/S-Tab] Next/Prev   [?] Keys")
+  table.insert(lines, context_footer(state, card))
   if state.show_keys then
-    table.insert(lines, "  [r/s] Audio 1x/0.72x  [R] Multi-voice HVPT  [a] Audio-First  [c] Spoken/Written")
-    table.insert(lines, "  [v] Speak+IPA  [S] Shadow  [A] A/B Self-Replay  [p] Produce  [N] Novel Glimmer")
-    table.insert(lines, "  [i] IPA Guide  [w] Lookup  [g] Coach  [y/x] Got it/Again  [u] Undo  [C] Complete  [q] Quit")
+    table.insert(lines, "  [r/s/R] Audio 1x/0.72x/HVPT   [a] Audio-First   [c] Written/Spoken")
+    table.insert(lines, "  [v] Speak+IPA   [S] Shadow   [A] A/B Replay   [p] Produce   [N] Novel")
+    table.insert(lines, "  [i] IPA Guide   [w] Lookup   [g] Coach   [y/x] Pass/Again   [u] Undo")
+    table.insert(lines, "  [Tab/S-Tab] Next/Prev   [C] Complete Deck   [o] Raw YAML   [q] Quit")
   end
   table.insert(lines, "")
 
@@ -273,40 +325,45 @@ local function reset_card_view(state)
   state.show_ipa = false
   state.hint_level = 0
   state.passed_this_card = false
+  state.did_speak = false
   state.feedback = {}
 end
 
 local function next_card(state, delta)
+  if state.prompt_open then
+    return
+  end
   local nxt = state.idx + delta
   if nxt < 1 then
     vim.notify("frenchdeck: already on the first card", vim.log.levels.INFO)
     return
   end
   if nxt > #state.cards then
-    vim.notify("frenchdeck: end of lesson! Press [C] to complete deck or [q] to exit.", vim.log.levels.INFO)
+    vim.notify("frenchdeck: end of lesson! Press [C] to complete or [q] to exit.", vim.log.levels.INFO)
     return
   end
   state.idx = nxt
   reset_card_view(state)
   render(state)
+  prime_nearby_cards(state)
   maybe_autoplay_cached(state)
 end
 
 local function do_ear_drill(state)
+  if state.busy or state.prompt_open then
+    return
+  end
   local card = state.cards[state.idx]
-  state.feedback = { "Playing blind HVPT minimal-pair clip..." }
-  render(state)
-  run_learn_async(state.root, { "--drill-ear", card.id, "--ear-play" }, function(out, err, code)
-    if code ~= 0 then
-      state.feedback = { "[RETRY] " .. (err ~= "" and err or out) }
+  set_activity(state, "Playing ear clip...", true)
+  worker().call(state.root, "ear_play", { card_id = card.id }, function(ok, info, err)
+    set_activity(state, "", false)
+    if not ok or type(info) ~= "table" or not info.target then
+      state.feedback = { "[RETRY] " .. tostring(err or "Ear drill failed") }
       render(state)
       return
     end
-    local ok, info = pcall(vim.json.decode, out)
-    if not ok or not info.target then
-      return
-    end
-    local talker = info.profile and (" | talker: " .. info.profile) or ""
+    state.prompt_open = true
+    local talker = info.profile and (" | " .. info.profile) or ""
     local choices = {
       { key = "a", label = "(A) " .. info.a_label },
       { key = "b", label = "(B) " .. info.b_label },
@@ -315,147 +372,151 @@ local function do_ear_drill(state)
       prompt = "Which sound did you hear? [" .. (info.contrast or "") .. talker .. "]:",
       format_item = function(item) return item.label end,
     }, function(pick)
+      state.prompt_open = false
       if not pick then
+        render(state)
         return
       end
-      local gout = run_learn(state.root, { "--drill-ear", card.id, "--ear-target", info.target, "--answer", pick.key })
-      local passed = gout:match("^%[PASS%]") ~= nil
-      state.revealed = true
-      state.passed_this_card = passed
-      if passed then
-        card.badge = "ok"
+      worker().call(state.root, "ear_grade", {
+        card_id = card.id,
+        target = info.target,
+        choice = pick.key,
+      }, function(gok, gres, gerr)
+        if not gok then
+          state.feedback = { "[RETRY] " .. tostring(gerr) }
+        else
+          state.revealed = true
+          state.passed_this_card = gres.passed == true
+          card.badge = gres.badge or card.badge
+          state.feedback = { gres.message }
+        end
+        render(state)
+      end)
+    end)
+  end)
+end
+
+local function run_input_grade(state, card, drill_mode, expected, prompt_str)
+  if state.prompt_open then
+    return
+  end
+  state.prompt_open = true
+  vim.ui.input({ prompt = prompt_str }, function(answer)
+    state.prompt_open = false
+    if not answer or answer:gsub("%s+", "") == "" then
+      render(state)
+      return
+    end
+    worker().call(state.root, "drill_type", {
+      card_id = card.id,
+      mode = drill_mode,
+      expected = expected or "",
+      answer = answer,
+    }, function(ok, res, err)
+      if not ok then
+        state.feedback = { "[RETRY] " .. tostring(err) }
+      else
+        state.revealed = true
+        state.passed_this_card = res.passed == true
+        card.badge = res.badge or card.badge
+        state.feedback = { "Your Attempt: " .. answer, res.message }
       end
-      state.feedback = vim.split(gout, "\r?\n")
       render(state)
     end)
   end)
 end
 
 local function do_type_drill(state, novel)
+  if state.busy or state.prompt_open then
+    return
+  end
   local card = state.cards[state.idx]
-  local drill_mode = (card.masked and card.masked ~= "" and card.cloze_answer and card.cloze_answer ~= vim.NIL)
-      and "cloze"
-      or state.register
-  local expected = drill_mode == "cloze" and card.cloze_answer
-      or (drill_mode == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL and card.fr_spoken or card.fr_written)
-  local prompt
-
   if novel then
-    state.feedback = { "Asking Glimmer for a brand-new sentence on this pattern..." }
-    render(state)
-    local pout, perr, pcode = run_learn(state.root, { "--drill-prompt", card.id, "--novel" })
-    if pcode == 0 then
-      local ok, info = pcall(vim.json.decode, pout)
-      if ok and type(info) == "table" and info.en then
-        drill_mode = info.mode or "written"
-        expected = info.expected or info.fr_written
-        if drill_mode == "cloze" and info.masked and info.masked ~= "" then
-          prompt = "[NOVEL] Cloze (" .. info.en .. ") | " .. info.masked .. " > "
-        else
-          prompt = "[NOVEL] Type French (" .. info.en .. ") > "
-        end
+    set_activity(state, "Generating novel sentence...", true)
+    worker().call(state.root, "drill_prompt_novel", { card_id = card.id }, function(ok, info, err)
+      set_activity(state, "", false)
+      if not ok or type(info) ~= "table" then
+        state.feedback = { "[RETRY] " .. tostring(err or "Could not generate novel sentence") }
+        render(state)
+        return
       end
-    else
-      state.feedback = { perr ~= "" and perr or pout }
-      render(state)
-      return
-    end
+      local p = info.mode == "cloze" and info.masked ~= ""
+          and ("[NOVEL] " .. info.en .. " | " .. info.masked .. " > ")
+          or ("[NOVEL] Type French (" .. info.en .. ") > ")
+      run_input_grade(state, card, info.mode or "written", info.expected or info.fr_written, p)
+    end)
+    return
   end
 
-  if not prompt then
-    if drill_mode == "cloze" then
-      prompt = "Fill the blank (" .. card.masked .. ") > "
-    else
-      prompt = "Type in French (" .. card.en .. ") > "
-    end
-  end
-
-  vim.ui.input({ prompt = prompt }, function(answer)
-    if not answer or answer:gsub("%s+", "") == "" then
-      return
-    end
-    local out, err, code = run_learn(state.root, {
-      "--drill-type",
-      card.id,
-      "--drill-mode",
-      drill_mode,
-      "--expected",
-      expected or "",
-      "--answer",
-      answer,
-    })
-    if code ~= 0 then
-      state.feedback = { "[RETRY] " .. (err ~= "" and err or out) }
-      render(state)
-      return
-    end
-    local passed = out:match("^%[PASS%]") ~= nil
-    state.revealed = true
-    state.passed_this_card = passed
-    card.badge = passed and "ok" or "due"
-    state.feedback = { "Your Attempt: " .. answer, out }
-    render(state)
-  end)
+  local is_cloze = card.masked and card.masked ~= "" and card.cloze_answer and card.cloze_answer ~= vim.NIL
+  local drill_mode = is_cloze and "cloze" or state.register
+  local expected = is_cloze and card.cloze_answer
+      or (drill_mode == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL and card.fr_spoken or card.fr_written)
+  local prompt = is_cloze and ("Fill blank (" .. card.masked .. ") > ")
+      or ("Type French (" .. card.en .. ") > ")
+  run_input_grade(state, card, drill_mode, expected, prompt)
 end
 
 local function do_speak_or_shadow(state, shadow)
+  if state.busy or state.prompt_open then
+    return
+  end
   local card = state.cards[state.idx]
-  local flag = shadow and "--shadow" or "--drill-speak"
-  state.feedback = {
-    shadow and "Shadowing: listen slow (0.72x) -> native (1.0x) -> repeat aloud..."
-      or "Listening on mic... speak aloud now!",
-  }
-  render(state)
-  run_learn_async(state.root, { flag, card.id, "--register", state.register }, function(out, err, code)
-    if code ~= 0 then
-      state.feedback = { "[RETRY] " .. (err ~= "" and err or out) }
-      render(state)
-      return
+  local method = shadow and "shadow" or "drill_speak"
+  set_activity(state, shadow and "Starting shadow..." or "Loading mic & IPA...", true)
+  worker().call(state.root, method, { card_id = card.id, register = state.register }, function(ok, res, err)
+    set_activity(state, "", false)
+    if not ok or type(res) ~= "table" then
+      state.feedback = { "[RETRY] " .. tostring(err or "Speech check failed") }
+    else
+      state.revealed = true
+      state.did_speak = true
+      state.passed_this_card = res.passed == true
+      card.badge = res.badge or card.badge
+      state.feedback = res.lines or {}
     end
-    state.revealed = true
-    local lines = vim.split(out, "\r?\n")
-    local passed = out:match("Great pronunciation") ~= nil or out:match("Understandable") ~= nil
-    state.passed_this_card = passed
-    card.badge = passed and "ok" or "due"
-    state.feedback = lines
     render(state)
   end)
 end
 
 local function do_produce(state)
+  if state.busy or state.prompt_open then
+    return
+  end
   local card = state.cards[state.idx]
   local pat = (card.pattern and card.pattern ~= "") and card.pattern or card.fr_written
+  state.prompt_open = true
   vim.ui.input({ prompt = "Invent YOUR French sentence [" .. pat .. "] > " }, function(sentence)
+    state.prompt_open = false
     if not sentence or sentence:gsub("%s+", "") == "" then
+      render(state)
       return
     end
-    state.feedback = { "Evaluating your original sentence..." }
-    render(state)
-    run_learn_async(state.root, { "--produce", card.id, "--answer", sentence }, function(out, err, code)
-      if code ~= 0 then
-        state.feedback = { "[RETRY] " .. (err ~= "" and err or out) }
-        render(state)
-        return
+    set_activity(state, "Evaluating your sentence...", true)
+    worker().call(state.root, "produce", { card_id = card.id, answer = sentence }, function(ok, res, err)
+      set_activity(state, "", false)
+      if not ok or type(res) ~= "table" then
+        state.feedback = { "[RETRY] " .. tostring(err) }
+      else
+        state.revealed = true
+        state.passed_this_card = res.passed == true
+        card.badge = res.badge or card.badge
+        state.feedback = res.lines or {}
       end
-      local passed = out:match("^%[PASS%]") ~= nil
-      state.revealed = true
-      state.passed_this_card = passed
-      card.badge = passed and "ok" or "due"
-      local lines = { "Your Attempt: " .. sentence }
-      vim.list_extend(lines, vim.split(out, "\r?\n"))
-      state.feedback = lines
       render(state)
     end)
   end)
 end
 
 local function do_lookup(state)
+  if state.prompt_open then
+    return
+  end
   local card = state.cards[state.idx]
   local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
       and card.fr_spoken
       or card.fr_written
-  local words = {}
-  local seen = {}
+  local words, seen = {}, {}
   for w in fr:gmatch("[%a\192-\255'’-]+") do
     local lw = w:lower()
     if not seen[lw] then
@@ -463,17 +524,22 @@ local function do_lookup(state)
       table.insert(words, w)
     end
   end
-  vim.ui.select(words, { prompt = "Look up French word (offline Wiktionary):" }, function(choice)
+  state.prompt_open = true
+  vim.ui.select(words, { prompt = "Look up word (offline Wiktionary):" }, function(choice)
+    state.prompt_open = false
     if not choice then
       return
     end
-    local out = run_learn(state.root, { "--lookup", choice })
-    state.feedback = vim.split(out, "\r?\n")
-    render(state)
+    worker().call(state.root, "lookup", { word = choice }, function(ok, res)
+      if ok and res and res.text then
+        state.feedback = vim.split(res.text, "\r?\n")
+        render(state)
+      end
+    end)
   end)
 end
 
---- Open the clean, distraction-free 1-card Duolingo-style practice buffer.
+--- Open the clean, lightning-fast 1-card Duolingo-style practice buffer.
 ---@param target string|nil  "daily" | "a1".."c2" | "<unit_id>"
 ---@param start_card_id string|nil
 function M.open(target, start_card_id)
@@ -495,14 +561,10 @@ function M.open(target, start_card_id)
     resolved_target = resolved_target or "daily"
   end
 
-  local out, err, code = run_learn(root, { "--practice-json", resolved_target })
-  if code ~= 0 then
-    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
-    return
-  end
-  local ok, data = pcall(vim.json.decode, out)
+  -- Fast persistent worker call (starts once & pre-warms Kokoro in background!)
+  local ok, data, err = worker().call_sync(root, "practice_session", { target = resolved_target }, 6000)
   if not ok or type(data) ~= "table" or type(data.cards) ~= "table" or #data.cards == 0 then
-    vim.notify("frenchdeck: no cards available for '" .. resolved_target .. "'", vim.log.levels.WARN)
+    vim.notify("frenchdeck: " .. tostring(err or ("no cards for '" .. resolved_target .. "'")), vim.log.levels.ERROR)
     return
   end
 
@@ -547,8 +609,33 @@ function M.open(target, start_card_id)
     show_keys = false,
     hint_level = 0,
     passed_this_card = false,
+    did_speak = false,
+    busy = false,
+    prompt_open = false,
+    status_text = "",
+    spin_idx = 1,
+    spin_timer = nil,
     feedback = {},
   }
+
+  -- Subscribe to live worker status events (e.g. "Priming Kokoro...", "Synthesizing...", "Recording...")
+  worker().set_status_listener(function(ev)
+    if not vim.api.nvim_buf_is_valid(state.buf) then
+      worker().set_status_listener(nil)
+      stop_spinner(state)
+      return
+    end
+    set_activity(state, ev.message, ev.busy)
+  end)
+
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      stop_spinner(state)
+      worker().set_status_listener(nil)
+    end,
+  })
 
   local map = function(lhs, fn, desc)
     vim.keymap.set("n", lhs, fn, { buffer = buf, silent = true, nowait = true, desc = desc })
@@ -561,7 +648,24 @@ function M.open(target, start_card_id)
         or card.fr_written
   end
 
+  local function play_audio(slow, hvpt)
+    if state.prompt_open then
+      return
+    end
+    set_activity(state, slow and "Playing slow (0.72x)..." or "Playing audio...", true)
+    worker().call(state.root, "speak", { text = current_fr(), slow = slow, hvpt = hvpt }, function(sok, _, serr)
+      set_activity(state, "", false)
+      if not sok and serr then
+        state.feedback = { "[RETRY] " .. tostring(serr) }
+        render(state)
+      end
+    end)
+  end
+
   map("<CR>", function()
+    if state.busy or state.prompt_open then
+      return
+    end
     local card = state.cards[state.idx]
     if state.passed_this_card then
       next_card(state, 1)
@@ -572,29 +676,33 @@ function M.open(target, start_card_id)
     end
   end, "Practice current card (or advance if passed)")
 
+  map("<Esc>", function()
+    worker().call(state.root, "stop_audio")
+    set_activity(state, "", false)
+  end, "Stop active audio")
+
   map("<Space>", function()
+    if state.prompt_open then return end
     state.revealed = not state.revealed
     render(state)
   end, "Reveal / hide answer")
 
-  -- Progressive Hint Ladder (H): 1 = pattern + first letters, 2 = half + slow audio, 3 = full reveal
   map("H", function()
-    if state.revealed then
-      return
-    end
+    if state.revealed or state.prompt_open then return end
     state.hint_level = state.hint_level + 1
     if state.hint_level == 2 then
-      run_learn_async(state.root, { "--speak", current_fr(), "--slow" }, function() end)
+      play_audio(true, false)
     elseif state.hint_level >= 3 then
       state.revealed = true
     end
     render(state)
-  end, "Progressive hint (1: letters/pattern, 2: slow audio, 3: reveal)")
+  end, "Progressive hint")
 
   map("a", function()
     state.audio_first = not state.audio_first
+    state.status_text = state.audio_first and "Audio-First ON" or "Audio-First OFF"
     render(state)
-  end, "Toggle Audio-First auto-play on cached cards")
+  end, "Toggle Audio-First")
 
   map("<Tab>", function() next_card(state, 1) end, "Next card")
   map("l", function() next_card(state, 1) end, "Next card")
@@ -603,48 +711,25 @@ function M.open(target, start_card_id)
   map("h", function() next_card(state, -1) end, "Previous card")
   map("b", function() next_card(state, -1) end, "Previous card")
 
-  map("r", function()
-    run_learn_async(state.root, { "--speak", current_fr() }, function(_, e, c)
-      if c ~= 0 and e ~= "" then
-        state.feedback = { "[RETRY] " .. e }
-        render(state)
-      end
-    end)
-  end, "Play French audio (1.0x)")
-
-  map("R", function()
-    run_learn_async(state.root, { "--speak", current_fr(), "--hvpt" }, function(_, e, c)
-      if c ~= 0 and e ~= "" then
-        state.feedback = { "[RETRY] " .. e }
-        render(state)
-      end
-    end)
-  end, "Play French with random HVPT talker variation")
-
-  map("s", function()
-    run_learn_async(state.root, { "--speak", current_fr(), "--slow" }, function(_, e, c)
-      if c ~= 0 and e ~= "" then
-        state.feedback = { "[RETRY] " .. e }
-        render(state)
-      end
-    end)
-  end, "Play French audio slow (0.72x)")
+  map("r", function() play_audio(false, false) end, "Play French audio (1.0x)")
+  map("s", function() play_audio(true, false) end, "Play French audio slow (0.72x)")
+  map("R", function() play_audio(false, true) end, "Play with HVPT multi-talker")
 
   map("A", function()
-    state.feedback = { "Playing A/B comparison: Native -> Your Recording -> Native..." }
-    render(state)
-    run_learn_async(state.root, { "--ab-replay", current_fr() }, function(_, e, c)
-      if c ~= 0 then
-        state.feedback = { "[RETRY] " .. (e ~= "" and e or "Speak [v] or shadow [S] first.") }
-      else
-        state.feedback = { "Finished A/B comparison (Native -> Yours -> Native)." }
+    if state.busy or state.prompt_open then return end
+    set_activity(state, "Playing Native -> Yours -> Native...", true)
+    worker().call(state.root, "ab_replay", { text = current_fr() }, function(aok, _, aerr)
+      set_activity(state, "", false)
+      if not aok then
+        state.feedback = { "[RETRY] " .. tostring(aerr) }
+        render(state)
       end
-      render(state)
     end)
-  end, "A/B self-replay (Native -> Your Recording -> Native)")
+  end, "A/B self-replay")
 
   map("c", function()
     state.register = state.register == "written" and "spoken" or "written"
+    state.status_text = state.register == "spoken" and "Register: SPOKEN" or "Register: WRITTEN"
     render(state)
   end, "Toggle written / spoken register")
 
@@ -653,65 +738,77 @@ function M.open(target, start_card_id)
   map("N", function() do_type_drill(state, true) end, "Novel Glimmer sentence drill")
   map("v", function() do_speak_or_shadow(state, false) end, "Speak & IPA check")
   map("S", function() do_speak_or_shadow(state, true) end, "Shadowing drill")
-  map("p", function() do_produce(state) end, "Pushed output (write your own sentence)")
+  map("p", function() do_produce(state) end, "Pushed output")
 
   map("i", function()
     state.show_ipa = not state.show_ipa
     render(state)
   end, "Toggle plain-English pronunciation guide")
 
-  map("w", function() do_lookup(state) end, "Offline Wiktionary word lookup")
+  map("w", function() do_lookup(state) end, "Offline Wiktionary lookup")
 
   map("g", function()
+    if state.busy or state.prompt_open then return end
     local card = state.cards[state.idx]
-    state.feedback = { "Asking Glimmer coach..." }
-    render(state)
-    run_learn_async(state.root, { "--coach", card.id, "--register", state.register }, function(o, e)
-      state.feedback = vim.split(o ~= "" and o or e, "\r?\n")
+    set_activity(state, "Asking Glimmer coach...", true)
+    worker().call(state.root, "coach", { card_id = card.id, register = state.register }, function(cok, res, cerr)
+      set_activity(state, "", false)
+      state.feedback = (cok and res and res.lines) or { "[RETRY] " .. tostring(cerr) }
       render(state)
     end)
   end, "Ask Glimmer coach")
 
   map("y", function()
+    if state.prompt_open then return end
     local card = state.cards[state.idx]
-    local o = run_learn(state.root, { "--pass-card", card.id })
-    card.badge = "ok"
-    vim.notify(o, vim.log.levels.INFO)
-    if state.idx < #state.cards then
-      next_card(state, 1)
-    else
-      state.passed_this_card = true
-      state.feedback = { "[PASS] " .. o }
-      render(state)
-    end
+    worker().call(state.root, "pass_card", { card_id = card.id }, function(pok, res)
+      if pok and res then
+        card.badge = res.badge or "ok"
+        if state.idx < #state.cards then
+          next_card(state, 1)
+        else
+          state.passed_this_card = true
+          state.feedback = { "[PASS] " .. (res.message or "Logged") }
+          render(state)
+        end
+      end
+    end)
   end, "Log Got It (Pass) and advance")
 
   map("x", function()
+    if state.prompt_open then return end
     local card = state.cards[state.idx]
-    local o = run_learn(state.root, { "--fail-card", card.id })
-    card.badge = "due"
-    state.revealed = true
-    state.feedback = { "[RETRY] " .. o }
-    render(state)
-  end, "Log Practice Again (saves to struggles.yaml)")
+    worker().call(state.root, "fail_card", { card_id = card.id }, function(fok, res)
+      if fok and res then
+        card.badge = res.badge or "due"
+        state.revealed = true
+        state.feedback = { "[RETRY] " .. (res.message or "Logged") }
+        render(state)
+      end
+    end)
+  end, "Log Practice Again")
 
   map("u", function()
-    local o = run_learn(state.root, { "--undo" })
-    state.feedback = { o }
-    render(state)
+    worker().call(state.root, "undo", {}, function(uok, res)
+      if uok and res then
+        state.feedback = { res.message or "Undone" }
+        render(state)
+      end
+    end)
   end, "Undo last logged card")
 
   map("C", function()
     local uid = state.unit_id ~= "daily" and state.unit_id or state.cards[state.idx].unit
-    local o = run_learn(state.root, { "--complete-unit", uid })
-    for _, c in ipairs(state.cards) do
-      if c.unit == uid then
-        c.badge = "ok"
+    worker().call(state.root, "complete_unit", { unit_id = uid }, function(cok, res)
+      if cok and res then
+        for _, c in ipairs(state.cards) do
+          if c.unit == uid then c.badge = "ok" end
+        end
+        state.feedback = { "[PASS] " .. (res.message or "Completed") }
+        render(state)
       end
-    end
-    state.feedback = { "[PASS] " .. o }
-    render(state)
-  end, "Mark lesson complete")
+    end)
+  end, "Complete lesson")
 
   map("o", function()
     if state.deck_path and state.deck_path ~= "" then
@@ -722,12 +819,17 @@ function M.open(target, start_card_id)
   map("?", function()
     state.show_keys = not state.show_keys
     render(state)
-  end, "Toggle inline keymap legend")
+  end, "Toggle extra commands")
 
-  map("g?", function() vim.cmd("help frenchdeck-practice") end, "Open FrenchDeck practice help")
-  map("q", function() vim.cmd("bdelete!") end, "Close practice buffer")
+  map("g?", function() vim.cmd("help frenchdeck-practice") end, "Open FrenchDeck help")
+  map("q", function()
+    stop_spinner(state)
+    worker().call(state.root, "stop_audio")
+    vim.cmd("bdelete!")
+  end, "Close practice buffer")
 
   render(state)
+  prime_nearby_cards(state)
   maybe_autoplay_cached(state)
 end
 

@@ -353,12 +353,12 @@ function M.build_audio_pack()
     return
   end
   vim.notify("Building hands-free Audio Walk WAV...", vim.log.levels.INFO)
-  local cmd = { M.find_python(root), "-m", "learn", "--audio-pack" }
-  vim.system(cmd, { cwd = root, text = true }, function(res)
-    vim.schedule(function()
-      local msg = ((res.code or 1) == 0 and res.stdout or (res.stderr or res.stdout or "Audio pack failed")):gsub("%s+$", "")
-      vim.notify(msg, (res.code or 1) == 0 and vim.log.levels.INFO or vim.log.levels.WARN)
-    end)
+  require("frenchdeck.worker").call(root, "audio_pack", { max_cards = 12 }, function(ok, res, err)
+    if ok and res then
+      vim.notify(res.message or "Audio walk built.", vim.log.levels.INFO)
+    else
+      vim.notify("frenchdeck: " .. tostring(err or "Audio pack failed"), vim.log.levels.WARN)
+    end
   end)
 end
 
@@ -559,17 +559,12 @@ function M.pick_unit(raw_yaml)
     vim.notify("frenchdeck: open Neovim inside your french repo to list units", vim.log.levels.WARN)
     return
   end
-  local out, err, code = run_learn(root, { "--units-json" })
-  if code ~= 0 then
-    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+  local ok, res, err = require("frenchdeck.worker").call_sync(root, "units", {}, 5000)
+  if not ok or type(res) ~= "table" or type(res.units) ~= "table" then
+    vim.notify("frenchdeck: " .. tostring(err or "failed to load curriculum units"), vim.log.levels.ERROR)
     return
   end
-  local ok, units = pcall(vim.json.decode, out)
-  if not ok or type(units) ~= "table" then
-    vim.notify("frenchdeck: failed to parse curriculum units", vim.log.levels.ERROR)
-    return
-  end
-  vim.ui.select(units, {
+  vim.ui.select(res.units, {
     prompt = raw_yaml and "Open Raw French YAML Deck:" or "Start French Lesson (1-card practice view):",
     format_item = function(u)
       local state = u.unlocked and string.format("%3.0f%%", u.pct or 0) or "LOCK"
@@ -594,8 +589,12 @@ function M.show_stats()
     vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
     return
   end
-  local out = run_learn(root, { "--stats" })
-  show_scratch("French Progress Stats", vim.split(out, "\r?\n"))
+  local ok, res, err = require("frenchdeck.worker").call_sync(root, "stats", {}, 5000)
+  if not ok or type(res) ~= "table" then
+    vim.notify("frenchdeck: " .. tostring(err or "stats error"), vim.log.levels.ERROR)
+    return
+  end
+  show_scratch("French Progress Stats", res.lines or {})
 end
 
 --- Ask Glimmer LLM for plain-English pronunciation/usage coaching (falls back to offline IPA guide).

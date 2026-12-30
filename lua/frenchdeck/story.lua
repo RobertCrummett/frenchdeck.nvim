@@ -1,25 +1,14 @@
--- Distraction-free i+1 French Micro-Story buffer for Neovim (:FrenchStory).
+-- Distraction-free, lightning-fast i+1 French Micro-Story buffer (:FrenchStory).
 local M = {}
+
+local _SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
 local function fd()
   return require("frenchdeck")
 end
 
-local function run_learn(root, args)
-  local cmd = { fd().find_python(root), "-m", "learn" }
-  vim.list_extend(cmd, args)
-  local res = vim.system(cmd, { cwd = root, text = true }):wait()
-  return (res.stdout or ""):gsub("%s+$", ""), (res.stderr or ""):gsub("%s+$", ""), res.code or 0
-end
-
-local function run_learn_async(root, args, cb)
-  local cmd = { fd().find_python(root), "-m", "learn" }
-  vim.list_extend(cmd, args)
-  vim.system(cmd, { cwd = root, text = true }, function(res)
-    vim.schedule(function()
-      cb((res.stdout or ""):gsub("%s+$", ""), (res.stderr or ""):gsub("%s+$", ""), res.code or 0)
-    end)
-  end)
+local function worker()
+  return require("frenchdeck.worker")
 end
 
 local function wrap_lines(text, indent, width)
@@ -40,20 +29,61 @@ local function wrap_lines(text, indent, width)
   return out
 end
 
-local function render(state)
+local render
+
+local function stop_spinner(state)
+  if state.spin_timer then
+    pcall(function()
+      state.spin_timer:stop()
+      state.spin_timer:close()
+    end)
+    state.spin_timer = nil
+  end
+end
+
+local function set_activity(state, msg, is_busy)
+  state.status_text = msg or ""
+  state.busy = is_busy == true
+  if state.busy then
+    if not state.spin_timer then
+      state.spin_idx = 1
+      local t = vim.uv.new_timer()
+      state.spin_timer = t
+      t:start(100, 100, function()
+        vim.schedule(function()
+          if not state.busy or not vim.api.nvim_buf_is_valid(state.buf) then
+            stop_spinner(state)
+            return
+          end
+          state.spin_idx = (state.spin_idx % #_SPINNER) + 1
+          render(state)
+        end)
+      end)
+    end
+  else
+    stop_spinner(state)
+  end
+  render(state)
+end
+
+render = function(state)
   if not vim.api.nvim_buf_is_valid(state.buf) then
+    stop_spinner(state)
     return
   end
   local s = state.story
   local lines = {}
   local rule = "  " .. string.rep("─", 70)
-  local tag = s.generated and " [GLIMMER FRESH]" or " [OFFLINE]"
+  local live = ""
+  if state.busy and state.status_text ~= "" then
+    live = "   " .. _SPINNER[state.spin_idx or 1] .. " " .. state.status_text
+  elseif state.status_text ~= "" then
+    live = "   • " .. state.status_text
+  end
 
   table.insert(lines, "")
-  table.insert(lines, string.format("  [%s-STORY] %s%s", s.cefr or "A1", s.title or "", tag))
+  table.insert(lines, string.format("  [%s-STORY] %s%s", s.cefr or "A1", s.title or "", live))
   table.insert(lines, rule)
-  table.insert(lines, "")
-  table.insert(lines, "  TASK: Read & listen ([r] 1.0x / [s] 0.72x), then press <Enter> for comprehension Qs")
   table.insert(lines, "")
 
   for i, para in ipairs(s.fr_paragraphs or {}) do
@@ -95,7 +125,14 @@ local function render(state)
 
   table.insert(lines, "")
   table.insert(lines, rule)
-  table.insert(lines, "  [Enter] Answer Qs   [r/s] Listen 1x/0.72x   [Space] Translation   [w] Lookup   [N] Fresh Story   [q] Quit")
+  if state.busy then
+    table.insert(lines, "  Working...  [Esc] Stop audio   [q] Quit")
+  else
+    table.insert(lines, "  [Enter] Answer Qs   [r/s] Listen   [Space] Translation   [?] More")
+  end
+  if state.show_keys then
+    table.insert(lines, "  [w] Lookup word under cursor   [N] Fresh Glimmer story   [q] Quit")
+  end
   table.insert(lines, "")
 
   vim.bo[state.buf].modifiable = true
@@ -103,9 +140,6 @@ local function render(state)
   vim.bo[state.buf].modifiable = false
 end
 
---- Open a distraction-free i+1 micro-story buffer.
----@param target string|nil  "a1".."c1" | "<unit_id>"
----@param fresh boolean|nil  request fresh Glimmer generation when online
 function M.open(target, fresh)
   local root = fd().find_repo_root(0)
   if not root then
@@ -113,18 +147,9 @@ function M.open(target, fresh)
     return
   end
   local tgt = (target and target ~= "" and target) or "A1"
-  local args = { "--story-json", tgt }
-  if fresh then
-    table.insert(args, "--fresh")
-  end
-  local out, err, code = run_learn(root, args)
-  if code ~= 0 then
-    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
-    return
-  end
-  local ok, story = pcall(vim.json.decode, out)
+  local ok, story, err = worker().call_sync(root, "story", { target = tgt, fresh = fresh == true }, 6000)
   if not ok or type(story) ~= "table" then
-    vim.notify("frenchdeck: could not load story", vim.log.levels.ERROR)
+    vim.notify("frenchdeck: " .. tostring(err or "could not load story"), vim.log.levels.ERROR)
     return
   end
 
@@ -149,10 +174,34 @@ function M.open(target, fresh)
     target = tgt,
     story = story,
     show_en = false,
+    show_keys = false,
+    busy = false,
+    prompt_open = false,
+    status_text = "",
+    spin_idx = 1,
+    spin_timer = nil,
     q_idx = 1,
     q_status = {},
     feedback = {},
   }
+
+  worker().set_status_listener(function(ev)
+    if not vim.api.nvim_buf_is_valid(state.buf) then
+      worker().set_status_listener(nil)
+      stop_spinner(state)
+      return
+    end
+    set_activity(state, ev.message, ev.busy)
+  end)
+
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      stop_spinner(state)
+      worker().set_status_listener(nil)
+    end,
+  })
 
   local map = function(lhs, fn, desc)
     vim.keymap.set("n", lhs, fn, { buffer = buf, silent = true, nowait = true, desc = desc })
@@ -163,39 +212,51 @@ function M.open(target, fresh)
   end
 
   map("r", function()
-    state.feedback = { "Reading story aloud (1.0x)..." }
-    render(state)
-    run_learn_async(state.root, { "--speak", full_french() }, function(_, e, c)
-      state.feedback = (c ~= 0 and e ~= "") and { "[RETRY] " .. e } or { "Finished reading story." }
-      render(state)
+    if state.prompt_open then return end
+    set_activity(state, "Playing story...", true)
+    worker().call(state.root, "speak", { text = full_french(), slow = false }, function(sok, _, serr)
+      set_activity(state, "", false)
+      if not sok and serr then
+        state.feedback = { "[RETRY] " .. tostring(serr) }
+        render(state)
+      end
     end)
   end, "Read story aloud (1.0x)")
 
   map("s", function()
-    state.feedback = { "Reading story aloud slowly (0.72x)..." }
-    render(state)
-    run_learn_async(state.root, { "--speak", full_french(), "--slow" }, function(_, e, c)
-      state.feedback = (c ~= 0 and e ~= "") and { "[RETRY] " .. e } or { "Finished slow reading." }
-      render(state)
+    if state.prompt_open then return end
+    set_activity(state, "Playing story slowly (0.72x)...", true)
+    worker().call(state.root, "speak", { text = full_french(), slow = true }, function(sok, _, serr)
+      set_activity(state, "", false)
+      if not sok and serr then
+        state.feedback = { "[RETRY] " .. tostring(serr) }
+        render(state)
+      end
     end)
   end, "Read story aloud slowly (0.72x)")
 
+  map("<Esc>", function()
+    worker().call(state.root, "stop_audio")
+    set_activity(state, "", false)
+  end, "Stop audio")
+
   map("<Space>", function()
+    if state.prompt_open then return end
     state.show_en = not state.show_en
     render(state)
-  end, "Toggle English translation & vocab notes")
+  end, "Toggle translation")
 
   map("<CR>", function()
+    if state.prompt_open then return end
     local qs = state.story.questions or {}
-    if #qs == 0 then
-      return
-    end
-    if state.q_idx > #qs then
-      state.q_idx = 1
-    end
+    if #qs == 0 then return end
+    if state.q_idx > #qs then state.q_idx = 1 end
     local q = qs[state.q_idx]
+    state.prompt_open = true
     vim.ui.input({ prompt = string.format("Q%d: %s > ", state.q_idx, q.question) }, function(ans)
+      state.prompt_open = false
       if not ans or ans:gsub("%s+", "") == "" then
+        render(state)
         return
       end
       local key = (q.answer_key or ""):lower()
@@ -215,37 +276,46 @@ function M.open(target, fresh)
   map("w", function()
     local word = vim.fn.expand("<cword>")
     if word and word ~= "" then
-      local o = run_learn(state.root, { "--lookup", word })
-      state.feedback = vim.split(o, "\r?\n")
-      render(state)
+      worker().call(state.root, "lookup", { word = word }, function(lok, res)
+        if lok and res and res.text then
+          state.feedback = vim.split(res.text, "\r?\n")
+          render(state)
+        end
+      end)
     end
-  end, "Offline Wiktionary lookup for word under cursor")
+  end, "Offline Wiktionary lookup")
 
   map("N", function()
-    state.feedback = { "Asking Glimmer for a fresh personalized i+1 micro-story..." }
-    render(state)
-    run_learn_async(state.root, { "--story-json", state.target, "--fresh" }, function(o, e, c)
-      if c == 0 then
-        local ok2, st2 = pcall(vim.json.decode, o)
-        if ok2 and type(st2) == "table" then
-          state.story = st2
-          state.q_idx = 1
-          state.q_status = {}
-          state.show_en = false
-          state.feedback = st2.generated and { "[PASS] Fresh Glimmer story loaded!" }
-            or { "Glimmer offline — showing curated offline story." }
-          render(state)
-          return
-        end
+    if state.busy or state.prompt_open then return end
+    set_activity(state, "Generating fresh Glimmer story...", true)
+    worker().call(state.root, "story", { target = state.target, fresh = true }, function(sok, st2, serr)
+      set_activity(state, "", false)
+      if sok and type(st2) == "table" then
+        state.story = st2
+        state.q_idx = 1
+        state.q_status = {}
+        state.show_en = false
+        state.feedback = st2.generated and { "[PASS] Fresh Glimmer story ready!" } or { "Glimmer offline — showing offline story." }
+      else
+        state.feedback = { "[RETRY] " .. tostring(serr) }
       end
-      state.feedback = { "[RETRY] " .. (e ~= "" and e or "Could not generate fresh story.") }
       render(state)
     end)
-  end, "Generate fresh Glimmer micro-story")
+  end, "Fresh Glimmer micro-story")
 
-  map("q", function() vim.cmd("bdelete!") end, "Close story buffer")
+  map("?", function()
+    state.show_keys = not state.show_keys
+    render(state)
+  end, "Toggle extra commands")
+
+  map("q", function()
+    stop_spinner(state)
+    worker().call(state.root, "stop_audio")
+    vim.cmd("bdelete!")
+  end, "Close story buffer")
 
   render(state)
+  worker().call(state.root, "prime", { texts = { full_french() } })
 end
 
 return M

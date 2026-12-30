@@ -16,7 +16,7 @@ Open Neovim in your French repo and launch a clean, **1-card-at-a-time Duolingo-
 :FrenchUnits           " Pick any A1 -> C2 lesson
 ```
 
-Inside the practice buffer: `<Enter>` runs the card's exercise, `H` gives progressive hints, `<Space>` reveals, `<Tab>`/`<S-Tab>` flips cards, `r`/`s`/`R` plays French audio (`1.0x`/`0.72x`/HVPT multi-voice), `v`/`S` checks speech/shadowing with visual pitch contours, `A` plays A/B self-replay (Native → Yours → Native), `p` writes your own sentence, `i` explains IPA in plain English, `w` looks up words offline, `?` toggles the full key legend, and `q` quits.
+Inside the practice buffer: a persistent background worker keeps Kokoro TTS, SQLite, and decks hot in memory and pre-caches upcoming cards for instant audio playback. Only the 3–4 context-relevant keys appear in the footer (press `?` for all commands, `<Esc>` to stop audio, `<Enter>` for the current card's exercise, `<Tab>`/`<S-Tab>` to flip cards, `q` to quit).
 
 ## Features
 
