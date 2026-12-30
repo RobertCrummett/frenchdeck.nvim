@@ -12,13 +12,28 @@ vim.api.nvim_create_user_command("FrenchStudy", function()
   fd().toggle_study_mode(0)
 end, { desc = "Toggle frenchdeck study mode on the current buffer" })
 
+vim.api.nvim_create_user_command("FrenchPractice", function(opts)
+  local target = opts.args ~= "" and opts.args or nil
+  fd().practice(target)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "daily", "a1", "a2", "b1", "b2", "c1", "c2" }
+  end,
+  desc = "Open clean 1-card-at-a-time Duolingo-style French practice buffer",
+})
+
 vim.api.nvim_create_user_command("FrenchDaily", function()
   fd().open_daily()
-end, { desc = "Generate and open today's interleaved French session deck" })
+end, { desc = "Open today's interleaved French session in clean 1-card practice view" })
 
 vim.api.nvim_create_user_command("FrenchUnits", function()
-  fd().pick_unit()
-end, { desc = "Pick and open any CEFR French lesson deck" })
+  fd().pick_unit(false)
+end, { desc = "Pick any CEFR French lesson and launch 1-card practice view" })
+
+vim.api.nvim_create_user_command("FrenchUnitsRaw", function()
+  fd().pick_unit(true)
+end, { desc = "Pick any CEFR French lesson and open its raw read-only YAML deck" })
 
 vim.api.nvim_create_user_command("FrenchEar", function()
   fd().drill_ear()

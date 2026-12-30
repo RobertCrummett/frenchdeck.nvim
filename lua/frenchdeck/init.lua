@@ -325,25 +325,15 @@ function M.drill_type(mode, novel)
   end)
 end
 
---- Generate and open today's interleaved daily session deck (data/daily_session.yaml).
+--- Launch distraction-free 1-card-at-a-time Duolingo-style practice buffer.
+---@param target string|nil  "daily" | "a1".."c2" | "<unit_id>"
+function M.practice(target)
+  require("frenchdeck.practice").open(target)
+end
+
+--- Open today's interleaved daily session directly in the clean 1-card practice view.
 function M.open_daily()
-  local root = M.find_repo_root(0)
-  if not root then
-    vim.notify("frenchdeck: open Neovim inside your french repo first", vim.log.levels.WARN)
-    return
-  end
-  local out, err, code = run_learn(root, { "--daily-deck" })
-  if code ~= 0 then
-    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
-    return
-  end
-  local ok, info = pcall(vim.json.decode, out)
-  if not ok or not info.path then
-    vim.notify("frenchdeck: failed to build daily session", vim.log.levels.ERROR)
-    return
-  end
-  vim.cmd("edit " .. vim.fn.fnameescape(info.path))
-  vim.notify("frenchdeck: interleaved daily session ready (" .. tostring(info.count) .. " mixed cards)", vim.log.levels.INFO)
+  require("frenchdeck.practice").open("daily")
 end
 
 --- Blind minimal-pair ear discrimination drill (<leader>fe).
@@ -535,8 +525,9 @@ function M.complete_deck()
   M.refresh_badges(0)
 end
 
---- Open a native Neovim picker (`vim.ui.select`) to browse & open any CEFR deck directly.
-function M.pick_unit()
+--- Open a native Neovim picker (`vim.ui.select`) to launch any CEFR lesson in 1-card practice view.
+---@param raw_yaml boolean|nil  when true, opens the underlying read-only YAML deck instead
+function M.pick_unit(raw_yaml)
   local root = M.find_repo_root(0)
   if not root then
     vim.notify("frenchdeck: open Neovim inside your french repo to list units", vim.log.levels.WARN)
@@ -553,14 +544,19 @@ function M.pick_unit()
     return
   end
   vim.ui.select(units, {
-    prompt = "Select French Lesson Deck:",
+    prompt = raw_yaml and "Open Raw French YAML Deck:" or "Start French Lesson (1-card practice view):",
     format_item = function(u)
       local state = u.unlocked and string.format("%3.0f%%", u.pct or 0) or "LOCK"
       return string.format("[%s] %s  %s (%d/%d due)", u.cefr, state, u.title, u.due or 0, u.total or 0)
     end,
   }, function(choice)
-    if choice and choice.deck_path then
+    if not choice then
+      return
+    end
+    if raw_yaml and choice.deck_path then
       vim.cmd("edit " .. vim.fn.fnameescape(choice.deck_path))
+    elseif choice.id then
+      require("frenchdeck.practice").open(choice.id)
     end
   end)
 end
@@ -730,6 +726,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
     vim.keymap.set("n", "<leader>fg", function() M.coach() end, opts("FrenchDeck: ask Glimmer coach"))
     vim.keymap.set("n", "<leader>fn", function() M.open_notes() end, opts("FrenchDeck: open unit sidecar notes"))
     vim.keymap.set("n", "<leader>fh", function() M.open_struggles() end, opts("FrenchDeck: open editable struggle history"))
+    vim.keymap.set("n", "<leader>fl", function() M.practice() end, opts("FrenchDeck: open clean 1-card practice view"))
     -- Auto-graded active drills (variable practice, ear training, shadowing, pushed output) & logging
     vim.keymap.set("n", "<leader>ft", function() M.drill_type(nil, false) end, opts("FrenchDeck: type/cloze drill (rotated variant)"))
     vim.keymap.set("n", "<leader>fT", function() M.drill_type(nil, true) end, opts("FrenchDeck: Glimmer novel sentence drill"))
@@ -748,7 +745,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
   else
     for _, lhs in ipairs({
       "<Tab>", "<S-Tab>", "]]", "[[",
-      "<leader>fr", "<leader>fs", "<leader>fi", "<leader>fw", "<leader>fg", "<leader>fn", "<leader>fh",
+      "<leader>fr", "<leader>fs", "<leader>fi", "<leader>fw", "<leader>fg", "<leader>fn", "<leader>fh", "<leader>fl",
       "<leader>ft", "<leader>fT", "<leader>fe", "<leader>fv", "<leader>fS", "<leader>fp",
       "<leader>fy", "<leader>fx", "<leader>fc", "<leader>fu",
     }) do

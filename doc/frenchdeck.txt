@@ -36,20 +36,39 @@ Design philosophy:
 
 ==============================================================================
 2. QUICK START                                         *frenchdeck-quickstart*
+                                                         *frenchdeck-practice*
 
-1. Open any deck (or launch Neovim in your repo and run |:FrenchUnits|): >
-       nvim decks/a1/01_sounds_greetings.yaml
+Launch Neovim in your `french` repo and start a distraction-free,
+one-card-at-a-time Duolingo-style practice buffer (zero YAML clutter): >vim
+    :FrenchPractice              " Interleaved daily session (recommended)
+    :FrenchPractice a1           " Practice your active A1 lesson
+    :FrenchUnits                 " Pick any CEFR lesson (A1 -> C2)
 <
-2. Study directly in the buffer (toggle anytime with |:FrenchStudy|):
-   - `<Tab>` / `<S-Tab>` (or `]]` / `[[`): flip cleanly to next/prev card.
-   - `<leader>fr` / `<leader>fs`: hear French at `1.0x` or `0.72x` slow.
-   - `<leader>ft`: Duolingo-style typing/cloze drill (auto-grades & logs).
-   - `<leader>fv`: speak aloud for local RTX 4050 IPA check (auto-logs).
-   - `<leader>fy` / `<leader>fx`: quick "Got it" / "Practice again" log.
-   - `<leader>fc`: mark the entire deck complete & unlock next units.
-   - `<leader>fi`: plain American-English IPA guide (`q` to close).
-   - `<leader>fw`: offline Wiktionary lookup under cursor (`q` to close).
-   - `<leader>fg`: ask Glimmer coach (falls back to offline IPA guide).
+Inside the 1-card practice buffer (`filetype=frenchcard`), only ONE card
+appears at a time with a clear `TASK:` and single-key controls:
+
+    Key            Action ~
+    `<Enter>`      Run the primary exercise (ear check, cloze/type, or next!)
+    `<Space>`      Reveal / hide full French, spoken variant, source & note
+    `<Tab>` / `n`  Next card (instant, 0ms)
+    `<S-Tab>`/`b`  Previous card
+    `r` / `s`      Play French audio (`1.0x` normal / `0.72x` slow)
+    `c`            Toggle Written vs. Spoken (casual contractions)
+    `v`            Speak aloud & check raw IPA on RTX 4050
+    `S`            Shadowing (`0.72x` slow -> `1.0x` native -> mic check)
+    `p`            Pushed output (write YOUR own sentence for this pattern)
+    `N`            Novel Glimmer sentence for the same grammar pattern
+    `i`            Toggle plain American-English pronunciation guide
+    `w`            Offline Wiktionary word picker
+    `g`            Ask Glimmer coach (falls back to offline IPA guide)
+    `y` / `x`      Quick "Got it" (Pass + advance) / "Practice again"
+    `u`            Undo last logged review
+    `C`            Mark entire lesson complete & unlock next units
+    `o`            Open underlying raw read-only YAML deck
+    `?` / `q`      Open this help / close practice buffer
+
+If you ever open a raw YAML deck directly (`nvim decks/a1/...`), press
+`<leader>fl` or run |:FrenchPractice| to switch straight into 1-card view.
 
 ==============================================================================
 3. INSTALLATION & CONFIGURATION                          *frenchdeck-install*
@@ -179,15 +198,22 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
 ==============================================================================
 7. COMMANDS                                             *frenchdeck-commands*
 
+*:FrenchPractice* [daily|a1|a2|b1|b2|c1|c2|<unit_id>]
+    Open the distraction-free, 1-card-at-a-time Duolingo-style practice
+    buffer. Defaults to the current deck's unit (if inside a YAML deck) or
+    `daily` (today's interleaved session).
+
 *:FrenchDaily*
-    Generate and open today's interleaved daily session (`data/daily_session.yaml`),
-    mixing active struggles, due FSRS reviews, minimal pairs, and rotated
-    everyday variants across all unlocked units.
+    Shortcut for `:FrenchPractice daily` — opens today's interleaved session
+    in the clean 1-card practice view.
 
 *:FrenchUnits*
     Open a native Neovim picker (`vim.ui.select`) listing all CEFR units
-    with lock state, completion %, and due count. Selecting a unit opens its
-    YAML deck directly in Neovim.
+    with lock state, completion %, and due count, launching your pick into
+    the 1-card practice view.
+
+*:FrenchUnitsRaw*
+    Same picker as |:FrenchUnits|, opening the raw read-only YAML file.
 
 *:FrenchStats*
     Display your streak, daily/total XP, learned card count, and top weak

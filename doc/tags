@@ -16,12 +16,14 @@
 :FrenchDeckUndo	frenchdeck.txt	/*:FrenchDeckUndo*
 :FrenchEar	frenchdeck.txt	/*:FrenchEar*
 :FrenchLogStruggle	frenchdeck.txt	/*:FrenchLogStruggle*
+:FrenchPractice	frenchdeck.txt	/*:FrenchPractice*
 :FrenchProduce	frenchdeck.txt	/*:FrenchProduce*
 :FrenchShadow	frenchdeck.txt	/*:FrenchShadow*
 :FrenchStats	frenchdeck.txt	/*:FrenchStats*
 :FrenchStruggles	frenchdeck.txt	/*:FrenchStruggles*
 :FrenchStudy	frenchdeck.txt	/*:FrenchStudy*
 :FrenchUnits	frenchdeck.txt	/*:FrenchUnits*
+:FrenchUnitsRaw	frenchdeck.txt	/*:FrenchUnitsRaw*
 frenchdeck	frenchdeck.txt	/*frenchdeck*
 frenchdeck-commands	frenchdeck.txt	/*frenchdeck-commands*
 frenchdeck-config	frenchdeck.txt	/*frenchdeck-config*
@@ -33,6 +35,7 @@ frenchdeck-intro	frenchdeck.txt	/*frenchdeck-intro*
 frenchdeck-ipa	frenchdeck.txt	/*frenchdeck-ipa*
 frenchdeck-mappings	frenchdeck.txt	/*frenchdeck-mappings*
 frenchdeck-method	frenchdeck.txt	/*frenchdeck-method*
+frenchdeck-practice	frenchdeck.txt	/*frenchdeck-practice*
 frenchdeck-progress	frenchdeck.txt	/*frenchdeck-progress*
 frenchdeck-pronunciation	frenchdeck.txt	/*frenchdeck-pronunciation*
 frenchdeck-quickstart	frenchdeck.txt	/*frenchdeck-quickstart*

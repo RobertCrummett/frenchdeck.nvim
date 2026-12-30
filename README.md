@@ -4,6 +4,18 @@ Lightweight, Neovim-native plugin for studying offline-first, read-only French Y
 
 Open any deck in your regular Neovim (or run `:FrenchUnits`) and tab through cards with colorscheme-native syntax highlighting, inline FSRS progress badges, auto-graded typing/speaking drills, offline Wiktionary lookup, and plain-English IPA pronunciation guidance.
 
+## Quick Start
+
+Open Neovim in your French repo and launch a clean, **1-card-at-a-time Duolingo-style practice buffer** (zero YAML clutter):
+
+```vim
+:FrenchPractice        " Interleaved daily session (recommended)
+:FrenchPractice a1     " Practice your active A1 lesson
+:FrenchUnits           " Pick any A1 -> C2 lesson
+```
+
+Inside the practice buffer: `<Enter>` runs the card's exercise, `<Space>` reveals, `<Tab>`/`<S-Tab>` flips cards, `r`/`s` plays French audio (`1.0x`/`0.72x`), `v` checks speech/IPA, `S` shadows, `p` writes your own sentence, `i` explains IPA in plain English, `w` looks up words offline, and `q` quits.
+
 ## Features
 
 - **Simple, colorscheme-native highlighting:** Links strictly to standard Neovim groups (`hi def link`), so it looks clean in any theme.
