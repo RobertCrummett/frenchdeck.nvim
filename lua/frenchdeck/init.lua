@@ -14,6 +14,8 @@ M.config = {
   auto_study_mode = true,
   -- Show subtle inline progress badges ([new] / [due] / [ok 4d]) on each `- id:` line.
   show_badges = true,
+  -- Auto-play cached French audio when landing on a card in :FrenchPractice (zero GPU wake).
+  audio_first = true,
 }
 
 function M.setup(opts)
@@ -334,6 +336,30 @@ end
 --- Open today's interleaved daily session directly in the clean 1-card practice view.
 function M.open_daily()
   require("frenchdeck.practice").open("daily")
+end
+
+--- Open a distraction-free i+1 French micro-story buffer.
+---@param target string|nil  "a1".."c1" | "<unit_id>"
+---@param fresh boolean|nil
+function M.story(target, fresh)
+  require("frenchdeck.story").open(target, fresh)
+end
+
+--- Export today's due cards + struggles to a hands-free offline WAV drill track.
+function M.build_audio_pack()
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: open Neovim inside your french repo first", vim.log.levels.WARN)
+    return
+  end
+  vim.notify("Building hands-free Audio Walk WAV...", vim.log.levels.INFO)
+  local cmd = { M.find_python(root), "-m", "learn", "--audio-pack" }
+  vim.system(cmd, { cwd = root, text = true }, function(res)
+    vim.schedule(function()
+      local msg = ((res.code or 1) == 0 and res.stdout or (res.stderr or res.stdout or "Audio pack failed")):gsub("%s+$", "")
+      vim.notify(msg, (res.code or 1) == 0 and vim.log.levels.INFO or vim.log.levels.WARN)
+    end)
+  end)
 end
 
 --- Blind minimal-pair ear discrimination drill (<leader>fe).

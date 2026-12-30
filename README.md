@@ -11,10 +11,12 @@ Open Neovim in your French repo and launch a clean, **1-card-at-a-time Duolingo-
 ```vim
 :FrenchPractice        " Interleaved daily session (recommended)
 :FrenchPractice a1     " Practice your active A1 lesson
+:FrenchStory a1        " Graded i+1 micro-story with audio & comprehension Qs
+:FrenchAudioPack       " Export hands-free WAV drill track for walking/commuting
 :FrenchUnits           " Pick any A1 -> C2 lesson
 ```
 
-Inside the practice buffer: `<Enter>` runs the card's exercise, `<Space>` reveals, `<Tab>`/`<S-Tab>` flips cards, `r`/`s` plays French audio (`1.0x`/`0.72x`), `v` checks speech/IPA, `S` shadows, `p` writes your own sentence, `i` explains IPA in plain English, `w` looks up words offline, and `q` quits.
+Inside the practice buffer: `<Enter>` runs the card's exercise, `H` gives progressive hints, `<Space>` reveals, `<Tab>`/`<S-Tab>` flips cards, `r`/`s`/`R` plays French audio (`1.0x`/`0.72x`/HVPT multi-voice), `v`/`S` checks speech/shadowing with visual pitch contours, `A` plays A/B self-replay (Native → Yours → Native), `p` writes your own sentence, `i` explains IPA in plain English, `w` looks up words offline, `?` toggles the full key legend, and `q` quits.
 
 ## Features
 

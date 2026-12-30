@@ -27,6 +27,21 @@ vim.api.nvim_create_user_command("FrenchDaily", function()
   fd().open_daily()
 end, { desc = "Open today's interleaved French session in clean 1-card practice view" })
 
+vim.api.nvim_create_user_command("FrenchStory", function(opts)
+  local target = opts.args ~= "" and opts.args or "A1"
+  fd().story(target, false)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "a1", "a2", "b1", "b2", "c1" }
+  end,
+  desc = "Open a graded i+1 French micro-story buffer with audio & comprehension questions",
+})
+
+vim.api.nvim_create_user_command("FrenchAudioPack", function()
+  fd().build_audio_pack()
+end, { desc = "Export today's due cards + struggles to a hands-free offline WAV audio walk" })
+
 vim.api.nvim_create_user_command("FrenchUnits", function()
   fd().pick_unit(false)
 end, { desc = "Pick any CEFR French lesson and launch 1-card practice view" })

@@ -1,3 +1,4 @@
+:FrenchAudioPack	frenchdeck.txt	/*:FrenchAudioPack*
 :FrenchCoach	frenchdeck.txt	/*:FrenchCoach*
 :FrenchDaily	frenchdeck.txt	/*:FrenchDaily*
 :FrenchDeckAgain	frenchdeck.txt	/*:FrenchDeckAgain*
@@ -20,6 +21,7 @@
 :FrenchProduce	frenchdeck.txt	/*:FrenchProduce*
 :FrenchShadow	frenchdeck.txt	/*:FrenchShadow*
 :FrenchStats	frenchdeck.txt	/*:FrenchStats*
+:FrenchStory	frenchdeck.txt	/*:FrenchStory*
 :FrenchStruggles	frenchdeck.txt	/*:FrenchStruggles*
 :FrenchStudy	frenchdeck.txt	/*:FrenchStudy*
 :FrenchUnits	frenchdeck.txt	/*:FrenchUnits*

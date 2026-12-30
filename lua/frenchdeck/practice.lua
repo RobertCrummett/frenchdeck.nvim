@@ -1,4 +1,5 @@
 -- Distraction-free, 1-card-at-a-time Duolingo-style practice buffer for Neovim.
+-- Built around CLT (minimal chrome), Audio-First dual-coding, Progressive Hints, Visual Pitch & A/B self-replay.
 local M = {}
 
 local function fd()
@@ -43,6 +44,54 @@ local function wrap_indent(text, prefix, width)
   return out
 end
 
+--- Build a progressive hint string (level 1 = first letters, level 2 = first half).
+local function build_hint_text(target, level)
+  if not target or target == "" then
+    return ""
+  end
+  local chars = vim.fn.split(target, "\\zs")
+  local n = #chars
+  if level == 1 then
+    local show = math.min(2, math.max(1, math.floor(n / 4)))
+    local out = {}
+    for i = 1, n do
+      if i <= show or chars[i]:match("[%s%p]") then
+        table.insert(out, chars[i])
+      else
+        table.insert(out, "_")
+      end
+    end
+    return table.concat(out)
+  end
+  local show = math.max(2, math.ceil(n * 0.5))
+  local out = {}
+  for i = 1, n do
+    if i <= show or chars[i]:match("[%s%p]") then
+      table.insert(out, chars[i])
+    else
+      table.insert(out, "_")
+    end
+  end
+  return table.concat(out)
+end
+
+--- Auto-play cached French audio silently if Audio-First is enabled (zero GPU wake).
+local function maybe_autoplay_cached(state)
+  if not state.audio_first then
+    return
+  end
+  local card = state.cards[state.idx]
+  if not card or (card.minimal_pair and card.minimal_pair ~= vim.NIL) then
+    return
+  end
+  local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
+      and card.fr_spoken
+      or card.fr_written
+  if fr and fr ~= "" then
+    run_learn_async(state.root, { "--speak", fr, "--cached-only" }, function() end)
+  end
+end
+
 --- Render the current single card cleanly inside the practice buffer.
 ---@param state table
 local function render(state)
@@ -64,16 +113,17 @@ local function render(state)
   local lines = {}
   local rule = "  " .. string.rep("─", 70)
 
-  -- Clean top bar: Unit, Card progress, Status badge
   local reg_badge = reg == "spoken" and "SPOKEN" or "WRITTEN"
+  local af_badge = state.audio_first and " [AUDIO-FIRST]" or ""
   local header = string.format(
-    "  [%s] %s   (%d / %d)   [%s] [%s]",
+    "  [%s] %s   (%d / %d)   [%s] [%s]%s",
     card.cefr or state.cefr,
     state.title,
     state.idx,
     #state.cards,
     card.badge or "new",
-    reg_badge
+    reg_badge,
+    af_badge
   )
   table.insert(lines, "")
   table.insert(lines, header)
@@ -83,7 +133,7 @@ local function render(state)
   -- Actionable single-task view
   if card.minimal_pair and card.minimal_pair ~= vim.NIL then
     local mp = card.minimal_pair
-    table.insert(lines, "  TASK: Ear Training — press <Enter> to hear one clip, then pick (A) or (B)")
+    table.insert(lines, "  TASK: Ear Training (HVPT) — press <Enter> to hear a talker, then pick (A) or (B)")
     table.insert(lines, "")
     if mp.contrast and mp.contrast ~= "" then
       table.insert(lines, "  Pattern:  " .. mp.contrast)
@@ -103,9 +153,9 @@ local function render(state)
     if state.passed_this_card then
       table.insert(lines, "  TASK: Completed! Press <Enter> or <Tab> for the next card.")
     elseif is_cloze then
-      table.insert(lines, "  TASK: Press <Enter> to fill in the blank (or [r] listen, <Space> reveal)")
+      table.insert(lines, "  TASK: Press <Enter> to fill in the blank  ([H] hint, [r] listen, <Space> reveal)")
     else
-      table.insert(lines, "  TASK: Press <Enter> to type in French (or [r] listen, [v] speak, <Space> reveal)")
+      table.insert(lines, "  TASK: Press <Enter> to type in French  ([H] hint, [r] listen, [v] speak)")
     end
     table.insert(lines, "")
 
@@ -126,7 +176,19 @@ local function render(state)
       table.insert(lines, "")
     end
 
-    if card.pattern and card.pattern ~= "" then
+    -- Progressive Hint Ladder (CLT scaffolding)
+    if state.hint_level > 0 and not state.revealed then
+      local target = is_cloze and card.cloze_answer or fr_main
+      local hint_str = build_hint_text(target, state.hint_level)
+      local tag = state.hint_level == 1 and " (Hint 1/2 — press [H] again for slow audio + more)" or " (Hint 2/2 — playing 0.72x slow)"
+      table.insert(lines, "  Hint:     " .. hint_str .. tag)
+      if card.pattern and card.pattern ~= "" then
+        for _, l in ipairs(wrap_indent(card.pattern, "  Pattern:  ", 74)) do
+          table.insert(lines, l)
+        end
+      end
+      table.insert(lines, "")
+    elseif card.pattern and card.pattern ~= "" and state.revealed then
       for _, l in ipairs(wrap_indent(card.pattern, "  Pattern:  ", 74)) do
         table.insert(lines, l)
       end
@@ -154,7 +216,6 @@ local function render(state)
     end
   end
 
-  -- Source & Note (shown only when revealed so eyes stay uncluttered!)
   if state.revealed then
     if card.source_label and card.source_label ~= "" then
       table.insert(lines, "")
@@ -170,7 +231,6 @@ local function render(state)
     end
   end
 
-  -- Optional Plain-English IPA Guide toggled with [i]
   if state.show_ipa then
     local guide = (reg == "spoken" and card.ipa_guide_spoken) or card.ipa_guide_written or {}
     table.insert(lines, "")
@@ -184,7 +244,6 @@ local function render(state)
     end
   end
 
-  -- Live inline feedback from last drill / speak / shadow / produce / coach
   if state.feedback and #state.feedback > 0 then
     table.insert(lines, "")
     table.insert(lines, rule)
@@ -193,12 +252,15 @@ local function render(state)
     end
   end
 
-  -- Minimal, scannable footer
+  -- Minimal single-line footer by default (press [?] to expand full keys)
   table.insert(lines, "")
   table.insert(lines, rule)
-  table.insert(lines, "  [Enter] Practice   [Space] Reveal   [Tab/S-Tab] Next/Prev   [r/s] Audio")
-  table.insert(lines, "  [v] Speak+IPA  [S] Shadow  [p] Produce  [N] Novel  [c] Spoken/Written")
-  table.insert(lines, "  [i] IPA Guide  [w] Lookup  [g] Coach  [y/x] Got it/Again  [u] Undo  [q] Quit")
+  table.insert(lines, "  [Enter] Practice   [Space] Reveal   [H] Hint   [Tab/S-Tab] Next/Prev   [?] Keys")
+  if state.show_keys then
+    table.insert(lines, "  [r/s] Audio 1x/0.72x  [R] Multi-voice HVPT  [a] Audio-First  [c] Spoken/Written")
+    table.insert(lines, "  [v] Speak+IPA  [S] Shadow  [A] A/B Self-Replay  [p] Produce  [N] Novel Glimmer")
+    table.insert(lines, "  [i] IPA Guide  [w] Lookup  [g] Coach  [y/x] Got it/Again  [u] Undo  [C] Complete  [q] Quit")
+  end
   table.insert(lines, "")
 
   vim.bo[state.buf].modifiable = true
@@ -209,6 +271,7 @@ end
 local function reset_card_view(state)
   state.revealed = false
   state.show_ipa = false
+  state.hint_level = 0
   state.passed_this_card = false
   state.feedback = {}
 end
@@ -226,11 +289,12 @@ local function next_card(state, delta)
   state.idx = nxt
   reset_card_view(state)
   render(state)
+  maybe_autoplay_cached(state)
 end
 
 local function do_ear_drill(state)
   local card = state.cards[state.idx]
-  state.feedback = { "Playing blind minimal-pair clip..." }
+  state.feedback = { "Playing blind HVPT minimal-pair clip..." }
   render(state)
   run_learn_async(state.root, { "--drill-ear", card.id, "--ear-play" }, function(out, err, code)
     if code ~= 0 then
@@ -242,12 +306,13 @@ local function do_ear_drill(state)
     if not ok or not info.target then
       return
     end
+    local talker = info.profile and (" | talker: " .. info.profile) or ""
     local choices = {
       { key = "a", label = "(A) " .. info.a_label },
       { key = "b", label = "(B) " .. info.b_label },
     }
     vim.ui.select(choices, {
-      prompt = "Which sound did you hear? [" .. (info.contrast or "") .. "]:",
+      prompt = "Which sound did you hear? [" .. (info.contrast or "") .. talker .. "]:",
       format_item = function(item) return item.label end,
     }, function(pick)
       if not pick then
@@ -327,11 +392,7 @@ local function do_type_drill(state, novel)
     local passed = out:match("^%[PASS%]") ~= nil
     state.revealed = true
     state.passed_this_card = passed
-    if passed then
-      card.badge = "ok"
-    else
-      card.badge = "due"
-    end
+    card.badge = passed and "ok" or "due"
     state.feedback = { "Your Attempt: " .. answer, out }
     render(state)
   end)
@@ -480,8 +541,11 @@ function M.open(target, start_card_id)
     cards = data.cards,
     idx = start_idx,
     register = "written",
+    audio_first = fd().config.audio_first ~= false,
     revealed = false,
     show_ipa = false,
+    show_keys = false,
+    hint_level = 0,
     passed_this_card = false,
     feedback = {},
   }
@@ -490,7 +554,13 @@ function M.open(target, start_card_id)
     vim.keymap.set("n", lhs, fn, { buffer = buf, silent = true, nowait = true, desc = desc })
   end
 
-  -- Primary action on <Enter>
+  local function current_fr()
+    local card = state.cards[state.idx]
+    return (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
+        and card.fr_spoken
+        or card.fr_written
+  end
+
   map("<CR>", function()
     local card = state.cards[state.idx]
     if state.passed_this_card then
@@ -507,6 +577,25 @@ function M.open(target, start_card_id)
     render(state)
   end, "Reveal / hide answer")
 
+  -- Progressive Hint Ladder (H): 1 = pattern + first letters, 2 = half + slow audio, 3 = full reveal
+  map("H", function()
+    if state.revealed then
+      return
+    end
+    state.hint_level = state.hint_level + 1
+    if state.hint_level == 2 then
+      run_learn_async(state.root, { "--speak", current_fr(), "--slow" }, function() end)
+    elseif state.hint_level >= 3 then
+      state.revealed = true
+    end
+    render(state)
+  end, "Progressive hint (1: letters/pattern, 2: slow audio, 3: reveal)")
+
+  map("a", function()
+    state.audio_first = not state.audio_first
+    render(state)
+  end, "Toggle Audio-First auto-play on cached cards")
+
   map("<Tab>", function() next_card(state, 1) end, "Next card")
   map("l", function() next_card(state, 1) end, "Next card")
   map("n", function() next_card(state, 1) end, "Next card")
@@ -515,11 +604,7 @@ function M.open(target, start_card_id)
   map("b", function() next_card(state, -1) end, "Previous card")
 
   map("r", function()
-    local card = state.cards[state.idx]
-    local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
-        and card.fr_spoken
-        or card.fr_written
-    run_learn_async(state.root, { "--speak", fr }, function(_, e, c)
+    run_learn_async(state.root, { "--speak", current_fr() }, function(_, e, c)
       if c ~= 0 and e ~= "" then
         state.feedback = { "[RETRY] " .. e }
         render(state)
@@ -527,18 +612,36 @@ function M.open(target, start_card_id)
     end)
   end, "Play French audio (1.0x)")
 
+  map("R", function()
+    run_learn_async(state.root, { "--speak", current_fr(), "--hvpt" }, function(_, e, c)
+      if c ~= 0 and e ~= "" then
+        state.feedback = { "[RETRY] " .. e }
+        render(state)
+      end
+    end)
+  end, "Play French with random HVPT talker variation")
+
   map("s", function()
-    local card = state.cards[state.idx]
-    local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
-        and card.fr_spoken
-        or card.fr_written
-    run_learn_async(state.root, { "--speak", fr, "--slow" }, function(_, e, c)
+    run_learn_async(state.root, { "--speak", current_fr(), "--slow" }, function(_, e, c)
       if c ~= 0 and e ~= "" then
         state.feedback = { "[RETRY] " .. e }
         render(state)
       end
     end)
   end, "Play French audio slow (0.72x)")
+
+  map("A", function()
+    state.feedback = { "Playing A/B comparison: Native -> Your Recording -> Native..." }
+    render(state)
+    run_learn_async(state.root, { "--ab-replay", current_fr() }, function(_, e, c)
+      if c ~= 0 then
+        state.feedback = { "[RETRY] " .. (e ~= "" and e or "Speak [v] or shadow [S] first.") }
+      else
+        state.feedback = { "Finished A/B comparison (Native -> Yours -> Native)." }
+      end
+      render(state)
+    end)
+  end, "A/B self-replay (Native -> Your Recording -> Native)")
 
   map("c", function()
     state.register = state.register == "written" and "spoken" or "written"
@@ -616,10 +719,16 @@ function M.open(target, start_card_id)
     end
   end, "Open raw YAML deck")
 
-  map("?", function() vim.cmd("help frenchdeck-practice") end, "Open FrenchDeck practice help")
+  map("?", function()
+    state.show_keys = not state.show_keys
+    render(state)
+  end, "Toggle inline keymap legend")
+
+  map("g?", function() vim.cmd("help frenchdeck-practice") end, "Open FrenchDeck practice help")
   map("q", function() vim.cmd("bdelete!") end, "Close practice buffer")
 
   render(state)
+  maybe_autoplay_cached(state)
 end
 
 return M
