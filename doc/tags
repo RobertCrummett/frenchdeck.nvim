@@ -32,6 +32,7 @@ frenchdeck-accents	frenchdeck.txt	/*frenchdeck-accents*
 frenchdeck-commands	frenchdeck.txt	/*frenchdeck-commands*
 frenchdeck-config	frenchdeck.txt	/*frenchdeck-config*
 frenchdeck-contents	frenchdeck.txt	/*frenchdeck-contents*
+frenchdeck-digraphs	frenchdeck.txt	/*frenchdeck-digraphs*
 frenchdeck-format	frenchdeck.txt	/*frenchdeck-format*
 frenchdeck-highlighting	frenchdeck.txt	/*frenchdeck-highlighting*
 frenchdeck-install	frenchdeck.txt	/*frenchdeck-install*

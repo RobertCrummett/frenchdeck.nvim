@@ -32,7 +32,24 @@ Inside the practice buffer: a persistent background worker keeps Kokoro TTS, SQL
 - **Editable, portable struggle history (`data/struggles.yaml`):** Missed drills, weak phonemes, and `<leader>fx` retries are automatically logged to plain-text YAML (preserving your personal notes) and fed into Glimmer coaching. Open anytime with `<leader>fh` / `:FrenchStruggles`.
 - **Inline progress badges:** Subtle `[new]`, `[due]`, `[ok 4d]` virtual text right on each `- id:` line.
 - **Natural card flipping & audio:** `<Tab>` / `<S-Tab>` (and `]]` / `[[`), `<leader>fr` / `<leader>fs` (`1.0x` / `0.72x` French TTS), `<leader>fi` (plain-English IPA), `<leader>fw` (offline Wiktionary), `<leader>fg` (Glimmer coach), `<leader>fn` (sidecar notes).
-- **Self-searchable Neovim docs:** `:help frenchdeck`, `:help frenchdeck-progress`, `:help frenchdeck-ipa`.
+- **LaTeX-style French accents (`lmap`):** Automatically enabled in practice, story, deck, note, and struggle buffers (toggle with `<C-^>` or `:FrenchAccents`).
+- **Self-searchable Neovim docs:** `:help frenchdeck`, `:help frenchdeck-accents`, `:help frenchdeck-digraphs`, `:help frenchdeck-progress`, `:help frenchdeck-ipa`.
+
+## Typing French Accents (`lmap` & Neovim Digraphs)
+
+Every LaTeX `lmap` sequence expands immediately mid-word in both Insert mode and `:FrenchPractice` prompts, shown alongside its built-in Neovim `<C-k>` digraph equivalent (`:h digraphs`):
+
+| Accent / Character | LaTeX (`lmap`) | Neovim Digraph (`<C-k>...`) | Example (`lmap`) |
+|---|---|---|---|
+| Acute: `é` `É` | `\'e` `\'E` | `<C-k>e'` `<C-k>E'` | `caf\'e` → `café` |
+| Grave: `à` `è` `ù` (+ caps) | `` \`a `` `` \`e `` `` \`u `` | `<C-k>a!` `<C-k>e!` `<C-k>u!` | `` tr\`es bien `` → `très bien` |
+| Circumflex: `â` `ê` `î` `ô` `û` (+ caps) | `\^a` `\^e` `\^i` `\^o` `\^u` | `<C-k>a>` `<C-k>e>` `<C-k>i>` `<C-k>o>` `<C-k>u>` | `\^etre` → `être` |
+| Diaeresis: `ë` `ï` `ü` `ÿ` (+ caps) | `\"e` `\"i` `\"u` `\"y` | `<C-k>e:` `<C-k>i:` `<C-k>u:` `<C-k>y:` | `No\"el` → `Noël` |
+| Cedilla: `ç` `Ç` | `\cc`, `\,c`, or `\c{c}` | `<C-k>c,` `<C-k>C,` | `Comment \cca va ?` → `Comment ça va ?` |
+| Ligatures: `œ` `Œ` `æ` `Æ` | `\oe` `\OE` `\ae` `\AE` | `<C-k>oe` `<C-k>OE` `<C-k>ae` `<C-k>AE` | `c\oeur` → `cœur` |
+| Guillemets: `«` `»` | `\<<` `\>>` | `<C-k><<` `<C-k>>>` | `\<<oui\>>` → `«oui»` |
+
+*(Capital digraphs use the uppercase letter, e.g. `<C-k>E!`, `<C-k>A>`, `<C-k>I:`. Type `\\` for a literal backslash.)*
 
 ## Installation
 
