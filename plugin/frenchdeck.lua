@@ -10,7 +10,19 @@ end
 
 vim.api.nvim_create_user_command("FrenchStudy", function()
   fd().toggle_study_mode(0)
-end, { desc = "Toggle frenchdeck language-learning mode (Tab/S-Tab card flip + audio/lookup)" })
+end, { desc = "Toggle frenchdeck study mode on the current buffer" })
+
+vim.api.nvim_create_user_command("FrenchUnits", function()
+  fd().pick_unit()
+end, { desc = "Pick and open any CEFR French lesson deck" })
+
+vim.api.nvim_create_user_command("FrenchStats", function()
+  fd().show_stats()
+end, { desc = "Show French learning streak, XP, and weak phonemes" })
+
+vim.api.nvim_create_user_command("FrenchCoach", function(opts)
+  fd().coach(opts.args)
+end, { nargs = "?", desc = "Ask Glimmer (or offline IPA guide) about the current card" })
 
 vim.api.nvim_create_user_command("FrenchDeckNext", function()
   fd().jump_card(1)
@@ -28,6 +40,31 @@ vim.api.nvim_create_user_command("FrenchDeckSpeakSlow", function()
   fd().speak(true)
 end, { desc = "Speak current card or line slowly in French (0.72x)" })
 
+vim.api.nvim_create_user_command("FrenchDeckDrill", function(opts)
+  local mode = opts.args ~= "" and opts.args or nil
+  fd().drill_type(mode)
+end, { nargs = "?", desc = "Auto-graded typing/cloze drill for the current card" })
+
+vim.api.nvim_create_user_command("FrenchDeckSpeakCheck", function()
+  fd().drill_speak()
+end, { desc = "Auto-graded speaking + IPA pronunciation check for the current card" })
+
+vim.api.nvim_create_user_command("FrenchDeckPass", function()
+  fd().log_card(true)
+end, { desc = "Log current card as Got It (FSRS Good) and move to next" })
+
+vim.api.nvim_create_user_command("FrenchDeckAgain", function()
+  fd().log_card(false)
+end, { desc = "Log current card as Practice Again (FSRS Again)" })
+
+vim.api.nvim_create_user_command("FrenchDeckComplete", function()
+  fd().complete_deck()
+end, { desc = "Mark the entire current deck/unit complete" })
+
+vim.api.nvim_create_user_command("FrenchDeckUndo", function()
+  fd().undo_last()
+end, { desc = "Undo the most recent logged card review" })
+
 vim.api.nvim_create_user_command("FrenchDeckLookup", function(opts)
   fd().lookup(opts.args)
 end, { nargs = "?", desc = "Offline-first French Wiktionary lookup" })
@@ -39,7 +76,3 @@ end, { desc = "Explain current card IPA in plain American English" })
 vim.api.nvim_create_user_command("FrenchDeckNotes", function()
   fd().open_notes()
 end, { desc = "Open sidecar Markdown notes for this unit" })
-
-vim.api.nvim_create_user_command("FrenchDeckTUI", function()
-  fd().launch_tui()
-end, { desc = "Launch the interactive terminal drill runner for this unit" })

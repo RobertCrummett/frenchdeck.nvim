@@ -1,24 +1,26 @@
--- frenchdeck.nvim: lightweight, non-intrusive French deck study controls for Neovim.
+-- frenchdeck.nvim: lightweight, Neovim-native French study controls, auto-graded drills, and progress logging.
 local M = {}
+
+local NS = vim.api.nvim_create_namespace("frenchdeck_badges")
 
 M.config = {
   -- Optional explicit path to the python executable running `python -m learn`.
-  -- When nil, frenchdeck automatically discovers `<repo>/.venv/Scripts/python.exe`
-  -- (or `<repo>/.venv/bin/python`) walking upward from the current deck file.
   python = nil,
   -- Optional explicit path to the repo containing the `learn` package.
   repo_root = nil,
   -- Open decks read-only by default to prevent accidental edits while studying.
   readonly = true,
-  -- Start with study mode enabled automatically on frenchdeck buffers.
+  -- Enable study mode (Tab/S-Tab + study keymaps) automatically on frenchdeck buffers.
   auto_study_mode = true,
+  -- Show subtle inline progress badges ([new] / [due] / [ok 4d]) on each `- id:` line.
+  show_badges = true,
 }
 
 function M.setup(opts)
   M.config = vim.tbl_deep_extend("force", M.config, opts or {})
 end
 
---- Walk upward from the current buffer to locate the folder containing `learn/__main__.py`.
+--- Walk upward from the current buffer (or cwd) to locate the folder containing `learn/`.
 ---@param bufnr integer|nil
 ---@return string|nil
 function M.find_repo_root(bufnr)
@@ -31,6 +33,11 @@ function M.find_repo_root(bufnr)
   local found = vim.fs.find("learn", { path = start, upward = true, type = "directory" })[1]
   if found then
     return vim.fs.dirname(found)
+  end
+  -- Fallback to cwd in case :FrenchUnits is invoked from an empty buffer in the repo
+  local cwd_found = vim.fs.find("learn", { path = vim.fn.getcwd(), upward = true, type = "directory" })[1]
+  if cwd_found then
+    return vim.fs.dirname(cwd_found)
   end
   return nil
 end
@@ -53,6 +60,17 @@ function M.find_python(root)
     end
   end
   return vim.fn.has("win32") == 1 and "python" or "python3"
+end
+
+--- Run `python -m learn <args...>` synchronously and return stdout, stderr, code.
+---@param root string
+---@param args string[]
+---@return string stdout, string stderr, integer code
+local function run_learn(root, args)
+  local cmd = { M.find_python(root), "-m", "learn" }
+  vim.list_extend(cmd, args)
+  local res = vim.system(cmd, { cwd = root, text = true }):wait()
+  return (res.stdout or ""):gsub("%s+$", ""), (res.stderr or ""):gsub("%s+$", ""), res.code or 0
 end
 
 --- Extract the YAML block lines belonging to the card under the cursor.
@@ -106,11 +124,11 @@ function M.jump_card(direction)
   end
 end
 
---- Show lines in a clean, dismissible bottom preview split (`q` to close).
+--- Show lines in a clean, dismissible bottom preview split (`q` or `<Esc>` to close).
 ---@param title string
 ---@param lines string[]
 local function show_scratch(title, lines)
-  if not lines or #lines == 0 then
+  if not lines or #lines == 0 or (#lines == 1 and lines[1] == "") then
     lines = { "(no output)" }
   end
   local height = math.min(math.max(#lines + 1, 5), 14)
@@ -122,12 +140,72 @@ local function show_scratch(title, lines)
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
-  vim.api.nvim_buf_set_name(buf, title)
+  pcall(vim.api.nvim_buf_set_name, buf, title)
   vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = buf, silent = true, desc = "Close frenchdeck popup" })
   vim.keymap.set("n", "<Esc>", "<Cmd>close<CR>", { buffer = buf, silent = true, desc = "Close frenchdeck popup" })
 end
 
---- Extract French text to speak: prefers current line if fr_written/fr_spoken, else current card.
+--- Refresh subtle inline progress badges (`[new]`, `[due]`, `[ok 4d]`) on `- id:` lines.
+---@param bufnr integer|nil
+function M.refresh_badges(bufnr)
+  if not M.config.show_badges then
+    return
+  end
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  local root = M.find_repo_root(bufnr)
+  if not root then
+    return
+  end
+
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local unit_id = nil
+  local id_lines = {}
+  for idx, line in ipairs(lines) do
+    local cid = line:match("^%-%s+id:%s*([^%s#]+)")
+    if cid then
+      id_lines[cid] = idx - 1
+    elseif not unit_id then
+      local u = line:match("^%s*unit:%s*([^%s#]+)")
+      if u then
+        unit_id = u
+      end
+    end
+  end
+  if not unit_id then
+    return
+  end
+
+  local cmd = { M.find_python(root), "-m", "learn", "--card-status", unit_id }
+  vim.system(cmd, { cwd = root, text = true }, function(res)
+    if (res.code or 1) ~= 0 or not res.stdout or res.stdout == "" then
+      return
+    end
+    local ok, data = pcall(vim.json.decode, res.stdout)
+    if not ok or type(data) ~= "table" or type(data.cards) ~= "table" then
+      return
+    end
+    vim.schedule(function()
+      if not vim.api.nvim_buf_is_valid(bufnr) then
+        return
+      end
+      vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
+      for cid, lnum in pairs(id_lines) do
+        local info = data.cards[cid]
+        if info and info.badge then
+          vim.api.nvim_buf_set_extmark(bufnr, NS, lnum, 0, {
+            virt_text = { { "  [" .. info.badge .. "]", "Comment" } },
+            virt_text_pos = "eol",
+          })
+        end
+      end
+    end)
+  end)
+end
+
+--- Speak French text: prefers current line if fr_written/fr_spoken, else current card.
 ---@param slow boolean
 function M.speak(slow)
   local root = M.find_repo_root(0)
@@ -172,6 +250,213 @@ function M.speak(slow)
   vim.notify((slow and "Speaking (0.72x): " or "Speaking (1.0x): ") .. text, vim.log.levels.INFO)
 end
 
+--- Auto-graded Duolingo-style typing/cloze drill right inside Neovim (no manual 1-4 rating needed).
+---@param mode "cloze"|"written"|"spoken"|nil
+function M.drill_type(mode)
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
+    return
+  end
+  local _, _, fields = M.current_card()
+  if not fields.id then
+    vim.notify("frenchdeck: move cursor inside a card first", vim.log.levels.WARN)
+    return
+  end
+
+  local drill_mode = mode or (fields.cloze_answer and "cloze" or "written")
+  local prompt
+  if drill_mode == "cloze" and fields.cloze_answer and fields.fr_written then
+    local masked = fields.fr_written:gsub(vim.pesc(fields.cloze_answer), "_____", 1)
+    prompt = "Cloze (" .. (fields.en or "") .. ") | " .. masked .. " > "
+  else
+    prompt = "Type French (" .. (fields.en or fields.id) .. ") > "
+  end
+
+  vim.ui.input({ prompt = prompt }, function(answer)
+    if not answer or answer:gsub("%s+", "") == "" then
+      return
+    end
+    local out, err, code = run_learn(root, {
+      "--drill-type",
+      fields.id,
+      "--drill-mode",
+      drill_mode,
+      "--answer",
+      answer,
+    })
+    if code ~= 0 then
+      vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+      return
+    end
+    local passed = out:match("^%[PASS%]") ~= nil
+    vim.notify(out, passed and vim.log.levels.INFO or vim.log.levels.WARN)
+    M.refresh_badges(0)
+    if passed then
+      M.jump_card(1)
+    end
+  end)
+end
+
+--- Auto-graded speaking & raw IPA pronunciation check (RTX 4050 local GPU) with automatic FSRS logging.
+function M.drill_speak()
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
+    return
+  end
+  local _, _, fields = M.current_card()
+  if not fields.id then
+    vim.notify("frenchdeck: move cursor inside a card first", vim.log.levels.WARN)
+    return
+  end
+  local line = vim.api.nvim_get_current_line()
+  local reg = line:match("^%s*fr_spoken:") and "spoken" or "written"
+  local target = (reg == "spoken" and fields.fr_spoken) or fields.fr_written or ""
+  vim.notify("Listening... speak aloud: " .. target, vim.log.levels.INFO)
+
+  local cmd = { M.find_python(root), "-m", "learn", "--drill-speak", fields.id, "--register", reg }
+  vim.system(cmd, { cwd = root, text = true }, function(res)
+    vim.schedule(function()
+      if (res.code or 1) ~= 0 then
+        local msg = (res.stderr or res.stdout or "Speaking check failed"):gsub("%s+$", "")
+        vim.notify("frenchdeck: " .. msg, vim.log.levels.WARN)
+        return
+      end
+      local lines = vim.split((res.stdout or ""):gsub("%s+$", ""), "\r?\n")
+      show_scratch("Speech Check: " .. fields.id, lines)
+      M.refresh_badges(0)
+    end)
+  end)
+end
+
+--- Log a simple Pass ("Got it") or Again ("Practice again") without manual 1-4 friction.
+---@param passed boolean
+function M.log_card(passed)
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
+    return
+  end
+  local _, _, fields = M.current_card()
+  if not fields.id then
+    vim.notify("frenchdeck: move cursor inside a card first", vim.log.levels.WARN)
+    return
+  end
+  local flag = passed and "--pass-card" or "--fail-card"
+  local out, err, code = run_learn(root, { flag, fields.id })
+  if code ~= 0 then
+    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+    return
+  end
+  vim.notify(out, vim.log.levels.INFO)
+  M.refresh_badges(0)
+  if passed then
+    M.jump_card(1)
+  end
+end
+
+--- Undo the most recently logged review in SQLite.
+function M.undo_last()
+  local root = M.find_repo_root(0)
+  if not root then
+    return
+  end
+  local out = run_learn(root, { "--undo" })
+  vim.notify(out, vim.log.levels.INFO)
+  M.refresh_badges(0)
+end
+
+--- Mark the entire current deck/unit complete and unlock dependent CEFR units.
+function M.complete_deck()
+  local root = M.find_repo_root(0)
+  if not root then
+    return
+  end
+  local _, _, fields = M.current_card()
+  local unit_id = fields.unit
+  if not unit_id then
+    vim.notify("frenchdeck: could not determine unit id in this file", vim.log.levels.WARN)
+    return
+  end
+  local out, err, code = run_learn(root, { "--complete-unit", unit_id })
+  if code ~= 0 then
+    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+    return
+  end
+  vim.notify(out, vim.log.levels.INFO)
+  M.refresh_badges(0)
+end
+
+--- Open a native Neovim picker (`vim.ui.select`) to browse & open any CEFR deck directly.
+function M.pick_unit()
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: open Neovim inside your french repo to list units", vim.log.levels.WARN)
+    return
+  end
+  local out, err, code = run_learn(root, { "--units-json" })
+  if code ~= 0 then
+    vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+    return
+  end
+  local ok, units = pcall(vim.json.decode, out)
+  if not ok or type(units) ~= "table" then
+    vim.notify("frenchdeck: failed to parse curriculum units", vim.log.levels.ERROR)
+    return
+  end
+  vim.ui.select(units, {
+    prompt = "Select French Lesson Deck:",
+    format_item = function(u)
+      local state = u.unlocked and string.format("%3.0f%%", u.pct or 0) or "LOCK"
+      return string.format("[%s] %s  %s (%d/%d due)", u.cefr, state, u.title, u.due or 0, u.total or 0)
+    end,
+  }, function(choice)
+    if choice and choice.deck_path then
+      vim.cmd("edit " .. vim.fn.fnameescape(choice.deck_path))
+    end
+  end)
+end
+
+--- Display streak, XP, learned cards, and top weak phonemes in a dismissible split.
+function M.show_stats()
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
+    return
+  end
+  local out = run_learn(root, { "--stats" })
+  show_scratch("French Progress Stats", vim.split(out, "\r?\n"))
+end
+
+--- Ask Glimmer LLM for plain-English pronunciation/usage coaching (falls back to offline IPA guide).
+---@param question string|nil
+function M.coach(question)
+  local root = M.find_repo_root(0)
+  if not root then
+    return
+  end
+  local _, _, fields = M.current_card()
+  if not fields.id then
+    vim.notify("frenchdeck: move cursor inside a card first", vim.log.levels.WARN)
+    return
+  end
+  local args = { "--coach", fields.id }
+  if question and question ~= "" then
+    table.insert(args, "--question")
+    table.insert(args, question)
+  end
+  vim.notify("Asking coach...", vim.log.levels.INFO)
+  local cmd = { M.find_python(root), "-m", "learn" }
+  vim.list_extend(cmd, args)
+  vim.system(cmd, { cwd = root, text = true }, function(res)
+    vim.schedule(function()
+      local out = (res.stdout or res.stderr or ""):gsub("%s+$", "")
+      show_scratch("Coach: " .. fields.id, vim.split(out, "\r?\n"))
+    end)
+  end)
+end
+
 --- Offline-first Wiktionary lookup for the word under the cursor (or supplied argument).
 ---@param word string|nil
 function M.lookup(word)
@@ -185,10 +470,8 @@ function M.lookup(word)
     vim.notify("frenchdeck: place cursor on a French word first", vim.log.levels.WARN)
     return
   end
-  local cmd = { M.find_python(root), "-m", "learn", "--lookup", word }
-  local res = vim.system(cmd, { cwd = root, text = true }):wait()
-  local out = vim.split((res.stdout or ""):gsub("%s+$", ""), "\r?\n")
-  show_scratch("Wiktionary: " .. word, out)
+  local out = run_learn(root, { "--lookup", word })
+  show_scratch("Wiktionary: " .. word, vim.split(out, "\r?\n"))
 end
 
 --- Explain the current card's scientific IPA notation in plain American English.
@@ -212,10 +495,8 @@ function M.explain_ipa()
     vim.notify("frenchdeck: no IPA field found on this card", vim.log.levels.INFO)
     return
   end
-  local cmd = { M.find_python(root), "-m", "learn", "--explain-ipa", ipa }
-  local res = vim.system(cmd, { cwd = root, text = true }):wait()
-  local out = vim.split((res.stdout or ""):gsub("%s+$", ""), "\r?\n")
-  show_scratch("IPA Guide", out)
+  local out = run_learn(root, { "--explain-ipa", ipa })
+  show_scratch("IPA Guide", vim.split(out, "\r?\n"))
 end
 
 --- Open the sidecar Markdown notes file for the current deck's unit in a split.
@@ -233,31 +514,7 @@ function M.open_notes()
   vim.cmd("botright 10split " .. vim.fn.fnameescape(note_file))
 end
 
---- Launch the interactive `python -m learn` TUI for the current unit (WezTerm split or Neovim terminal).
-function M.launch_tui()
-  local root = M.find_repo_root(0)
-  if not root then
-    vim.notify("frenchdeck: could not find repo root with `learn/` package", vim.log.levels.WARN)
-    return
-  end
-  local _, _, fields = M.current_card()
-  local cmd = { M.find_python(root), "-m", "learn" }
-  if fields.unit then
-    table.insert(cmd, "--unit")
-    table.insert(cmd, fields.unit)
-  end
-  if vim.env.WEZTERM_PANE then
-    local wez = { "wezterm", "cli", "split-pane", "--right", "--cwd", root, "--" }
-    vim.list_extend(wez, cmd)
-    vim.system(wez)
-  else
-    vim.cmd("botright split")
-    vim.fn.jobstart(cmd, { cwd = root, term = true })
-    vim.cmd("startinsert")
-  end
-end
-
---- Enable or toggle lightweight study mode (Tab / S-Tab card flipping + study keymaps) on the current buffer.
+--- Enable or toggle lightweight study mode on the current buffer.
 ---@param bufnr integer|nil
 ---@param enable boolean|nil
 ---@param silent boolean|nil
@@ -282,19 +539,33 @@ function M.toggle_study_mode(bufnr, enable, silent)
     vim.keymap.set("n", "<S-Tab>", function() M.jump_card(-1) end, opts("FrenchDeck: previous card"))
     vim.keymap.set("n", "]]", function() M.jump_card(1) end, opts("FrenchDeck: next card"))
     vim.keymap.set("n", "[[", function() M.jump_card(-1) end, opts("FrenchDeck: previous card"))
+    -- Audio & reference
     vim.keymap.set("n", "<leader>fr", function() M.speak(false) end, opts("FrenchDeck: speak French (1.0x)"))
     vim.keymap.set("n", "<leader>fs", function() M.speak(true) end, opts("FrenchDeck: speak French slow (0.72x)"))
-    vim.keymap.set("n", "<leader>fw", function() M.lookup() end, opts("FrenchDeck: offline Wiktionary lookup"))
     vim.keymap.set("n", "<leader>fi", function() M.explain_ipa() end, opts("FrenchDeck: plain-English IPA guide"))
+    vim.keymap.set("n", "<leader>fw", function() M.lookup() end, opts("FrenchDeck: offline Wiktionary lookup"))
+    vim.keymap.set("n", "<leader>fg", function() M.coach() end, opts("FrenchDeck: ask Glimmer coach"))
     vim.keymap.set("n", "<leader>fn", function() M.open_notes() end, opts("FrenchDeck: open unit sidecar notes"))
-    vim.keymap.set("n", "<leader>ft", function() M.launch_tui() end, opts("FrenchDeck: launch interactive TUI"))
+    -- Auto-graded active drills & simple progress logging
+    vim.keymap.set("n", "<leader>ft", function() M.drill_type() end, opts("FrenchDeck: auto-graded type/cloze drill"))
+    vim.keymap.set("n", "<leader>fv", function() M.drill_speak() end, opts("FrenchDeck: auto-graded speak + IPA check"))
+    vim.keymap.set("n", "<leader>fy", function() M.log_card(true) end, opts("FrenchDeck: log card Got It (Pass)"))
+    vim.keymap.set("n", "<leader>fx", function() M.log_card(false) end, opts("FrenchDeck: log card Practice Again"))
+    vim.keymap.set("n", "<leader>fc", function() M.complete_deck() end, opts("FrenchDeck: mark deck complete"))
+    vim.keymap.set("n", "<leader>fu", function() M.undo_last() end, opts("FrenchDeck: undo last logged card"))
+    M.refresh_badges(bufnr)
     if not silent then
-      vim.notify("frenchdeck: study mode ON (<Tab>/<S-Tab> flip, <leader>fr speak, :h frenchdeck)", vim.log.levels.INFO)
+      vim.notify("frenchdeck: study mode ON (<Tab>/<S-Tab> flip, <leader>ft drill, <leader>fv speak, :h frenchdeck)", vim.log.levels.INFO)
     end
   else
-    for _, lhs in ipairs({ "<Tab>", "<S-Tab>", "]]", "[[", "<leader>fr", "<leader>fs", "<leader>fw", "<leader>fi", "<leader>fn", "<leader>ft" }) do
+    for _, lhs in ipairs({
+      "<Tab>", "<S-Tab>", "]]", "[[",
+      "<leader>fr", "<leader>fs", "<leader>fi", "<leader>fw", "<leader>fg", "<leader>fn",
+      "<leader>ft", "<leader>fv", "<leader>fy", "<leader>fx", "<leader>fc", "<leader>fu",
+    }) do
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
     end
+    vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
     if not silent then
       vim.notify("frenchdeck: study mode OFF (standard Neovim keys restored)", vim.log.levels.INFO)
     end

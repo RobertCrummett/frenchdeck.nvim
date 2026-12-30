@@ -1,20 +1,21 @@
 # frenchdeck.nvim
 
-Lightweight, non-intrusive Neovim plugin for studying offline-first, read-only French YAML decks (`decks/<level>/*.yaml`).
+Lightweight, Neovim-native plugin for studying offline-first, read-only French YAML decks (`decks/<level>/*.yaml`).
 
-Open any deck in your regular Neovim—no specialized IDE layout, no forced colorscheme—and tab straight through cards with colorscheme-native highlighting, local French TTS playback, offline Wiktionary lookup, and plain-English IPA pronunciation help.
+Open any deck in your regular Neovim (or run `:FrenchUnits`) and tab through cards with colorscheme-native syntax highlighting, inline FSRS progress badges, auto-graded typing/speaking drills, offline Wiktionary lookup, and plain-English IPA pronunciation guidance.
 
 ## Features
 
-- **Simple, colorscheme-adaptive syntax highlighting:** Uses only standard Neovim highlight groups (`hi def link`), so it looks clean in any theme.
-- **Natural card flipping:** `<Tab>` / `<S-Tab>` (and `]]` / `[[`) jump cleanly between cards (`- id:`), toggleable via `:FrenchStudy`.
-- **Offline audio & lookup hooks:**
-  - `<leader>fr` / `<leader>fs` — Speak the current French phrase (`1.0x` / `0.72x` slow)
-  - `<leader>fi` — Explain scientific IPA in plain American English
-  - `<leader>fw` — Offline French Wiktionary lookup for the word under the cursor
-  - `<leader>fn` — Open sidecar Markdown notes (`data/notes/<unit>.md`)
-  - `<leader>ft` — Launch the interactive FSRS drill TUI (`python -m learn`)
-- **Self-searchable Vim help documentation:** Run `:help frenchdeck` or `:help frenchdeck-ipa` directly inside Neovim.
+- **Simple, colorscheme-native highlighting:** Links strictly to standard Neovim groups (`hi def link`), so it looks clean in any theme.
+- **No manual 1–4 self-rating required:**
+  - `<leader>ft` (`:FrenchDeckDrill`) — Type/cloze drill that auto-grades & logs your FSRS interval.
+  - `<leader>fv` (`:FrenchDeckSpeakCheck`) — Speak aloud for local Wav2Vec2 IPA check & auto-logged FSRS progress.
+  - `<leader>fy` / `<leader>fx` — Quick "Got it" / "Practice again" when reading or listening.
+  - `<leader>fc` — Complete the whole deck/unit and unlock the next CEFR tier.
+  - `<leader>fu` — Undo last logged review.
+- **Inline progress badges:** Subtle `[new]`, `[due]`, `[ok 4d]` virtual text right on each `- id:` line.
+- **Natural card flipping & audio:** `<Tab>` / `<S-Tab>` (and `]]` / `[[`), `<leader>fr` / `<leader>fs` (`1.0x` / `0.72x` French TTS), `<leader>fi` (plain-English IPA), `<leader>fw` (offline Wiktionary), `<leader>fg` (Glimmer coach), `<leader>fn` (sidecar notes).
+- **Self-searchable Neovim docs:** `:help frenchdeck`, `:help frenchdeck-progress`, `:help frenchdeck-ipa`.
 
 ## Installation
 
@@ -30,14 +31,4 @@ vim.pack.add({
 
 ```lua
 { "RobertCrummett/frenchdeck.nvim" }
-```
-
-## Documentation
-
-Inside Neovim:
-
-```vim
-:help frenchdeck
-:help frenchdeck-mappings
-:help frenchdeck-ipa
 ```

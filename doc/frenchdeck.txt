@@ -1,4 +1,4 @@
-*frenchdeck.txt*   Lightweight Neovim controls for French YAML study decks
+*frenchdeck.txt*   Neovim-native controls for offline-first French YAML decks
 
 ==============================================================================
 CONTENTS                                                 *frenchdeck-contents*
@@ -7,49 +7,48 @@ CONTENTS                                                 *frenchdeck-contents*
     2. Quick Start ................................... |frenchdeck-quickstart|
     3. Installation & Configuration .................. |frenchdeck-install|
     4. Keymaps (Study Mode) .......................... |frenchdeck-mappings|
-    5. Commands ...................................... |frenchdeck-commands|
-    6. Deck YAML Format .............................. |frenchdeck-format|
-    7. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
-    8. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
-    9. Troubleshooting ............................... |frenchdeck-troubleshoot|
+    5. Auto-Graded Drills & Progress Logging ......... |frenchdeck-progress|
+    6. Commands ...................................... |frenchdeck-commands|
+    7. Deck YAML Format .............................. |frenchdeck-format|
+    8. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
+    9. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
+   10. Troubleshooting ............................... |frenchdeck-troubleshoot|
 
 ==============================================================================
 1. INTRODUCTION                                             *frenchdeck-intro*
                                                                  *frenchdeck*
 
-`frenchdeck.nvim` is a small, self-contained Neovim plugin for studying
-offline-first, read-only French YAML decks (`decks/<level>/*.yaml`).
+`frenchdeck.nvim` lets you study offline-first, read-only French YAML decks
+(`decks/<level>/*.yaml`) directly inside your normal Neovim — no separate
+TUI app or specialized editor layout required.
 
 Design philosophy:
-  - No specialized Neovim environment: open any deck file in your normal
-    Neovim and start reading and tabbing through cards immediately.
+  - Open Neovim on a deck (or run |:FrenchUnits|) and start learning.
+  - Auto-graded active drills (typing/cloze and speaking/IPA) compute your
+    spaced-repetition (FSRS) interval automatically — no manual 1-4 rating
+    friction required.
+  - Simple Pass/Fail and deck-completion keys when browsing or listening.
   - Colorscheme-native highlighting: links strictly to standard Neovim
-    highlight groups (`String`, `Special`, `Title`, `Comment`, etc.) so
-    decks look crisp in any light or dark theme.
-  - Offline-first: audio playback (local Kokoro TTS cache), word lookup
-    (local Wiktionary SQLite), and plain-English IPA explanations all run
-    locally with zero internet required.
-  - Read-only safety: decks open read-only by default while personal and
-    LLM notes live in separate sidecar Markdown files (`data/notes/`).
+    highlight groups (`String`, `Special`, `Title`, `Comment`, etc.).
+  - Inline progress badges (`[new]`, `[due]`, `[ok 4d]`) shown subtly on
+    each `- id:` line using `Comment` virtual text.
 
 ==============================================================================
 2. QUICK START                                         *frenchdeck-quickstart*
 
-1. Open any French YAML deck in Neovim: >
-       nvim decks/a1/02_everyday_contractions.yaml
+1. Open any deck (or launch Neovim in your repo and run |:FrenchUnits|): >
+       nvim decks/a1/01_sounds_greetings.yaml
 <
-2. Study mode starts automatically (toggle anytime with |:FrenchStudy|):
-   - Press `<Tab>` / `<S-Tab>` (or `]]` / `[[`) to flip to the next or
-     previous card cleanly, centered in your window.
-   - Press `<leader>fr` to hear the current French phrase at normal speed
-     (`1.0x`), or `<leader>fs` for slow articulation (`0.72x`).
-   - Press `<leader>fi` if you don't recognize an IPA symbol — opens a
-     plain American-English pronunciation guide (`q` to close).
-   - Place the cursor on any French word and press `<leader>fw` for an
-     instant offline Wiktionary lookup (`q` to close).
-   - Press `<leader>fn` to jot notes in the unit's sidecar Markdown file.
-   - Press `<leader>ft` to launch the interactive spaced-repetition drill
-     runner (FSRS typing, cloze, listening, speaking/IPA) in a split pane.
+2. Study directly in the buffer (toggle anytime with |:FrenchStudy|):
+   - `<Tab>` / `<S-Tab>` (or `]]` / `[[`): flip cleanly to next/prev card.
+   - `<leader>fr` / `<leader>fs`: hear French at `1.0x` or `0.72x` slow.
+   - `<leader>ft`: Duolingo-style typing/cloze drill (auto-grades & logs).
+   - `<leader>fv`: speak aloud for local RTX 4050 IPA check (auto-logs).
+   - `<leader>fy` / `<leader>fx`: quick "Got it" / "Practice again" log.
+   - `<leader>fc`: mark the entire deck complete & unlock next units.
+   - `<leader>fi`: plain American-English IPA guide (`q` to close).
+   - `<leader>fw`: offline Wiktionary lookup under cursor (`q` to close).
+   - `<leader>fg`: ask Glimmer coach (falls back to offline IPA guide).
 
 ==============================================================================
 3. INSTALLATION & CONFIGURATION                          *frenchdeck-install*
@@ -67,10 +66,11 @@ lazy.nvim: >lua
 
 Optional configuration via `require("frenchdeck").setup({...})`: >lua
     require("frenchdeck").setup({
-        python = nil,          -- auto-detects <repo>/.venv/Scripts/python.exe
-        repo_root = nil,       -- auto-detects upward folder containing learn/
-        readonly = true,       -- protect read-only decks from accidental edits
-        auto_study_mode = true -- enable Tab/S-Tab & study keys automatically
+        python = nil,           -- auto-detects <repo>/.venv/Scripts/python.exe
+        repo_root = nil,        -- auto-detects upward folder containing learn/
+        readonly = true,        -- protect read-only decks from accidental edits
+        auto_study_mode = true, -- enable Tab/S-Tab & study keys automatically
+        show_badges = true,     -- show inline [new]/[due]/[ok 4d] virtual text
     })
 <
 
@@ -79,64 +79,113 @@ No `setup()` call is required; all defaults work out of the box.
 ==============================================================================
 4. KEYMAPS (STUDY MODE)                                 *frenchdeck-mappings*
 
-Active on `frenchdeck` buffers while study mode is ON (toggle with
-|:FrenchStudy| to restore standard Neovim mappings at any time):
+Active on `frenchdeck` buffers while study mode is ON (toggle anytime with
+|:FrenchStudy| to restore standard Neovim mappings):
 
-    Key           Mode  Action ~
+    Navigation ~
     `<Tab>`         n   Jump to next card (`- id:`) and center (`zz`)
     `<S-Tab>`       n   Jump to previous card (`- id:`) and center (`zz`)
-    `]]`            n   Jump to next card (`- id:`)
-    `[[`            n   Jump to previous card (`- id:`)
+    `]]` / `[[`     n   Jump to next / previous card (`- id:`)
+
+    Audio, Reference & Notes ~
     `<leader>fr`    n   Speak current French line or card (`1.0x`)
     `<leader>fs`    n   Speak current French line or card slowly (`0.72x`)
-    `<leader>fi`    n   Explain card IPA in plain American English
+    `<leader>fi`    n   Plain-English pronunciation guide for card IPA
     `<leader>fw`    n   Offline Wiktionary lookup for word under cursor
+    `<leader>fg`    n   Ask Glimmer coach (offline IPA fallback if down)
     `<leader>fn`    n   Open unit sidecar notes (`data/notes/<unit>.md`)
-    `<leader>ft`    n   Launch interactive FSRS TUI for the current unit
 
-Inside any popup split (`<leader>fw` or `<leader>fi`), press `q` or `<Esc>`
-to dismiss and return straight to your deck.
+    Auto-Graded Drills & Progress Logging ~
+    `<leader>ft`    n   Type / Cloze drill (auto-grades & logs FSRS)
+    `<leader>fv`    n   Speak & IPA check (auto-grades & logs FSRS)
+    `<leader>fy`    n   Log card "Got it" (Pass -> FSRS Good, next card)
+    `<leader>fx`    n   Log card "Practice again" (FSRS Again)
+    `<leader>fc`    n   Mark entire current deck/unit complete
+    `<leader>fu`    n   Undo the most recent logged card review
+
+Inside any popup split (`<leader>fw`, `<leader>fi`, `<leader>fv`, `<leader>fg`,
+or |:FrenchStats|), press `q` or `<Esc>` to dismiss and return to your deck.
 
 ==============================================================================
-5. COMMANDS                                             *frenchdeck-commands*
+5. AUTO-GRADED DRILLS & PROGRESS LOGGING                 *frenchdeck-progress*
+
+Rather than forcing manual Anki 1-4 self-rating on every card, `frenchdeck`
+computes FSRS intervals automatically from active performance:
+
+  - Typing / Cloze (`<leader>ft` or |:FrenchDeckDrill|):
+    - Exact match (>= 98%) -> FSRS Easy
+    - Accent slip / >= 88% -> FSRS Good
+    - Passing >= 72%       -> FSRS Hard
+    - Missed < 72%         -> FSRS Again
+  - Speaking / IPA (`<leader>fv` or |:FrenchDeckSpeakCheck|):
+    - Same automatic score-to-FSRS mapping using local Wav2Vec2 raw IPA,
+      while also logging weak French phonemes to `data/progress.db`.
+  - Quick Reading / Listening:
+    - Press `<leader>fy` ("Got it") or `<leader>fx` ("Practice again") for
+      friction-free binary logging, or `<leader>fc` to complete a deck.
+
+Every logged review updates inline badges (`[new]` -> `[ok 4d]` -> `[due]`)
+right on the `- id:` lines of your open deck buffer.
+
+==============================================================================
+6. COMMANDS                                             *frenchdeck-commands*
+
+*:FrenchUnits*
+    Open a native Neovim picker (`vim.ui.select`) listing all CEFR units
+    with lock state, completion %, and due count. Selecting a unit opens its
+    YAML deck directly in Neovim.
+
+*:FrenchStats*
+    Display your streak, daily/total XP, learned card count, and top weak
+    phonemes in a dismissible split.
 
 *:FrenchStudy*
-    Toggle lightweight language-learning mode on the current buffer (enables
-    or removes `<Tab>`, `<S-Tab>`, `]]`, `[[`, and `<leader>f*` mappings).
+    Toggle study mode (keymaps + inline progress badges) on the current deck.
 
-*:FrenchDeckNext*
-    Jump forward to the next `- id:` card boundary and center the window.
+*:FrenchCoach* [question]
+    Ask Muse Glimmer 30B for plain American-English pronunciation or usage
+    coaching on the current card (automatically saves the tip to sidecar
+    notes). Falls back to the offline plain-English IPA guide when offline.
 
-*:FrenchDeckPrev*
-    Jump backward to the previous `- id:` card boundary and center.
+*:FrenchDeckDrill* [cloze|written|spoken]
+    Prompt in Neovim to type the cloze word or French phrase, auto-grade it,
+    log FSRS progress, refresh badges, and advance on pass.
 
-*:FrenchDeckSpeak*
-    Speak the French phrase on the current line (`fr_written` / `fr_spoken`)
-    or, if the cursor is elsewhere in the card, the card's French phrase at
-    normal speed (`1.0x`). Runs asynchronously via `python -m learn --speak`.
+*:FrenchDeckSpeakCheck*
+    Record speech via your local RTX 4050 mic, compare raw Wav2Vec2 IPA
+    against the card's reference IPA, auto-log FSRS progress & weak phonemes,
+    and show plain-English pronunciation feedback.
 
-*:FrenchDeckSpeakSlow*
-    Same as |:FrenchDeckSpeak|, at slow learner speed (`0.72x`).
+*:FrenchDeckPass*
+    Log the current card as "Got it" (FSRS Good) and advance to the next card.
+
+*:FrenchDeckAgain*
+    Log the current card as "Practice again" (FSRS Again).
+
+*:FrenchDeckComplete*
+    Mark the entire current deck/unit complete and unlock dependent units.
+
+*:FrenchDeckUndo*
+    Undo the most recent logged review in `data/progress.db`.
+
+*:FrenchDeckNext* / *:FrenchDeckPrev*
+    Jump forward / backward between `- id:` cards and center the window.
+
+*:FrenchDeckSpeak* / *:FrenchDeckSpeakSlow*
+    Speak the current French line or card at `1.0x` or `0.72x` slow.
 
 *:FrenchDeckLookup* [word]
-    Offline-first French Wiktionary lookup. Uses [word] if given, otherwise
-    the word under the cursor (`<cword>`). Automatically strips elisions
-    (`l'œil` -> `œil`) and follows conjugated forms (`susse` -> `savoir`).
+    Offline-first French Wiktionary lookup (strips elisions like `l'œil` and
+    follows inflections like `susse` -> `savoir`).
 
 *:FrenchDeckIPA*
-    Translate the scientific IPA notation on the current line or card into
-    plain American-English sound analogies (offline).
+    Translate the current card's scientific IPA into plain American English.
 
 *:FrenchDeckNotes*
-    Open the unit's sidecar Markdown notes file (`data/notes/<unit>.md`) in a
-    bottom split without modifying the read-only YAML deck.
-
-*:FrenchDeckTUI*
-    Launch the interactive FSRS drill TUI (`python -m learn --unit <unit>`)
-    in a WezTerm right split (when inside WezTerm) or a Neovim terminal split.
+    Open the unit's sidecar Markdown notes file (`data/notes/<unit>.md`).
 
 ==============================================================================
-6. DECK YAML FORMAT                                       *frenchdeck-format*
+7. DECK YAML FORMAT                                       *frenchdeck-format*
 
 Files matching `decks/<level>/*.yaml` automatically receive
 `filetype=frenchdeck`. Each card is a YAML list entry: >yaml
@@ -162,10 +211,10 @@ Files matching `decks/<level>/*.yaml` automatically receive
 <
 
 ==============================================================================
-7. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
+8. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
 
 Every syntax group uses `hi def link` to a built-in Neovim group, so it
-adapts seamlessly to your active colorscheme:
+adapts seamlessly to any light or dark colorscheme:
 
     Syntax Group        Linked Default  Represents ~
     `fdCardMarker`      `Title`         `- id:` card divider
@@ -181,12 +230,12 @@ adapts seamlessly to your active colorscheme:
     `fdNoteVal`         `Comment`       Usage & grammar notes
     `fdSourceVal`       `Function`      Author / title / cultural source
 
-To customize any group in your `init.lua`, e.g.: >lua
+To customize any group in your `init.lua`: >lua
     vim.api.nvim_set_hl(0, "fdFrSpokenVal", { link = "DiagnosticWarn" })
 <
 
 ==============================================================================
-8. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                   *frenchdeck-ipa*
+9. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                   *frenchdeck-ipa*
                                                    *frenchdeck-pronunciation*
 
 Use `:help frenchdeck-ipa` (or press `<leader>fi` on any card) whenever you
@@ -227,21 +276,17 @@ CONSONANTS & GLIDES ~
             following vowel (e.g., "les yeux" -> "lay-zyø").
 
 ==============================================================================
-9. TROUBLESHOOTING                                   *frenchdeck-troubleshoot*
+10. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
 
 Audio says VRAM conflict with Skydive daemon ~
     If the background voice daemon (`.\voice.ps1 start`) is holding the GPU,
     cached WAV files in `data/tts_cache/` still play instantly; stop the
-    daemon (`.\voice.ps1 stop`) before synthesizing brand-new uncached cards.
+    daemon (`.\voice.ps1 stop`) before synthesizing uncached cards or using
+    `<leader>fv`.
 
 Repo root not detected ~
-    `frenchdeck.nvim` walks upward from the open deck file looking for a
-    sibling `learn/` directory. If your decks live elsewhere, configure
-    `repo_root` via `require("frenchdeck").setup({ repo_root = "..." })`.
-
-Updating help tags manually ~
-    `vim.pack` generates help tags automatically. If installing manually,
-    run `:helptags ALL`.
+    `frenchdeck.nvim` walks upward from the open deck (or cwd) looking for a
+    `learn/` folder. Override with `setup({ repo_root = "..." })` if needed.
 
 ==============================================================================
 vim:tw=78:ts=8:noet:ft=help:norl:
