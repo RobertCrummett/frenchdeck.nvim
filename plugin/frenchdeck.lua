@@ -20,6 +20,14 @@ vim.api.nvim_create_user_command("FrenchStats", function()
   fd().show_stats()
 end, { desc = "Show French learning streak, XP, and weak phonemes" })
 
+vim.api.nvim_create_user_command("FrenchStruggles", function()
+  fd().open_struggles()
+end, { desc = "Open editable, portable struggle history (data/struggles.yaml)" })
+
+vim.api.nvim_create_user_command("FrenchLogStruggle", function()
+  fd().log_struggle_note()
+end, { desc = "Log a struggle note for the current card into data/struggles.yaml" })
+
 vim.api.nvim_create_user_command("FrenchCoach", function(opts)
   fd().coach(opts.args)
 end, { nargs = "?", desc = "Ask Glimmer (or offline IPA guide) about the current card" })

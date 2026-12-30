@@ -94,6 +94,7 @@ Active on `frenchdeck` buffers while study mode is ON (toggle anytime with
     `<leader>fw`    n   Offline Wiktionary lookup for word under cursor
     `<leader>fg`    n   Ask Glimmer coach (offline IPA fallback if down)
     `<leader>fn`    n   Open unit sidecar notes (`data/notes/<unit>.md`)
+    `<leader>fh`    n   Open editable struggle history (`data/struggles.yaml`)
 
     Auto-Graded Drills & Progress Logging ~
     `<leader>ft`    n   Type / Cloze drill (auto-grades & logs FSRS)
@@ -127,6 +128,18 @@ computes FSRS intervals automatically from active performance:
 Every logged review updates inline badges (`[new]` -> `[ok 4d]` -> `[due]`)
 right on the `- id:` lines of your open deck buffer.
 
+Editable, Portable Struggle History (`data/struggles.yaml`) ~
+  - Any missed typing/cloze drill, speaking/IPA mismatch, weak French
+    phoneme, or `<leader>fx` ("Practice again") is automatically recorded in
+    `data/struggles.yaml` (plain text, safe to edit in Neovim, commit to
+    Git, or transfer to another machine).
+  - Your custom `note:` fields are always preserved when automated updates
+    increment miss counts or mark an item `status: resolved` after a strong
+    pass.
+  - Press `<leader>fh` or run |:FrenchStruggles| anytime to edit your
+    struggle history directly. |:FrenchCoach| also feeds your active
+    struggles to Glimmer for personalized coaching.
+
 ==============================================================================
 6. COMMANDS                                             *frenchdeck-commands*
 
@@ -138,6 +151,14 @@ right on the `- id:` lines of your open deck buffer.
 *:FrenchStats*
     Display your streak, daily/total XP, learned card count, and top weak
     phonemes in a dismissible split.
+
+*:FrenchStruggles*
+    Open the portable, editable struggle history (`data/struggles.yaml`) in
+    a split so you can edit notes, mark items `resolved`, or prune entries.
+
+*:FrenchLogStruggle*
+    Prompt for a custom struggle note on the current card and save it into
+    `data/struggles.yaml`.
 
 *:FrenchStudy*
     Toggle study mode (keymaps + inline progress badges) on the current deck.

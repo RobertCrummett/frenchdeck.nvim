@@ -12,7 +12,9 @@
 :FrenchDeckSpeakCheck	frenchdeck.txt	/*:FrenchDeckSpeakCheck*
 :FrenchDeckSpeakSlow	frenchdeck.txt	/*:FrenchDeckSpeakSlow*
 :FrenchDeckUndo	frenchdeck.txt	/*:FrenchDeckUndo*
+:FrenchLogStruggle	frenchdeck.txt	/*:FrenchLogStruggle*
 :FrenchStats	frenchdeck.txt	/*:FrenchStats*
+:FrenchStruggles	frenchdeck.txt	/*:FrenchStruggles*
 :FrenchStudy	frenchdeck.txt	/*:FrenchStudy*
 :FrenchUnits	frenchdeck.txt	/*:FrenchUnits*
 frenchdeck	frenchdeck.txt	/*frenchdeck*

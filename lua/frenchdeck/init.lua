@@ -499,6 +499,42 @@ function M.explain_ipa()
   show_scratch("IPA Guide", vim.split(out, "\r?\n"))
 end
 
+--- Open the editable, portable struggle history (`data/struggles.yaml`) in a split.
+function M.open_struggles()
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: could not find repo root", vim.log.levels.WARN)
+    return
+  end
+  run_learn(root, { "--struggles" })
+  local path = root .. "/data/struggles.yaml"
+  vim.cmd("botright 14split " .. vim.fn.fnameescape(path))
+end
+
+--- Log a manual struggle note on the current card into `data/struggles.yaml`.
+function M.log_struggle_note()
+  local root = M.find_repo_root(0)
+  if not root then
+    return
+  end
+  local _, _, fields = M.current_card()
+  if not fields.id then
+    vim.notify("frenchdeck: move cursor inside a card first", vim.log.levels.WARN)
+    return
+  end
+  vim.ui.input({ prompt = "Struggle note for " .. fields.id .. " > " }, function(note)
+    if not note then
+      return
+    end
+    local out, err, code = run_learn(root, { "--log-struggle", fields.id, "--note", note })
+    if code ~= 0 then
+      vim.notify("frenchdeck: " .. (err ~= "" and err or out), vim.log.levels.ERROR)
+      return
+    end
+    vim.notify(out, vim.log.levels.INFO)
+  end)
+end
+
 --- Open the sidecar Markdown notes file for the current deck's unit in a split.
 function M.open_notes()
   local root = M.find_repo_root(0)
@@ -546,6 +582,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
     vim.keymap.set("n", "<leader>fw", function() M.lookup() end, opts("FrenchDeck: offline Wiktionary lookup"))
     vim.keymap.set("n", "<leader>fg", function() M.coach() end, opts("FrenchDeck: ask Glimmer coach"))
     vim.keymap.set("n", "<leader>fn", function() M.open_notes() end, opts("FrenchDeck: open unit sidecar notes"))
+    vim.keymap.set("n", "<leader>fh", function() M.open_struggles() end, opts("FrenchDeck: open editable struggle history"))
     -- Auto-graded active drills & simple progress logging
     vim.keymap.set("n", "<leader>ft", function() M.drill_type() end, opts("FrenchDeck: auto-graded type/cloze drill"))
     vim.keymap.set("n", "<leader>fv", function() M.drill_speak() end, opts("FrenchDeck: auto-graded speak + IPA check"))
@@ -560,7 +597,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
   else
     for _, lhs in ipairs({
       "<Tab>", "<S-Tab>", "]]", "[[",
-      "<leader>fr", "<leader>fs", "<leader>fi", "<leader>fw", "<leader>fg", "<leader>fn",
+      "<leader>fr", "<leader>fs", "<leader>fi", "<leader>fw", "<leader>fg", "<leader>fn", "<leader>fh",
       "<leader>ft", "<leader>fv", "<leader>fy", "<leader>fx", "<leader>fc", "<leader>fu",
     }) do
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
