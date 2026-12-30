@@ -31,6 +31,12 @@ syntax match fdNullVal /\<null\>/ contained containedin=fdFrSpokenVal
 syntax match fdIpaKey /^\s*ipa_\(written\|spoken\):/ nextgroup=fdIpaVal skipwhite
 syntax match fdIpaVal /.*$/ contained
 
+" Reusable grammar pattern, anti-memorization variants & minimal pairs
+syntax match fdPatternKey /^\s*pattern:/ nextgroup=fdPatternVal skipwhite
+syntax match fdPatternVal /.*$/ contained
+syntax match fdStructKey /^\s*\(variants\|minimal_pair\|a_fr\|a_en\|a_ipa\|b_fr\|b_en\|b_ipa\|contrast\):/ nextgroup=fdStructVal skipwhite
+syntax match fdStructVal /.*$/ contained
+
 " Cloze target
 syntax match fdClozeKey /^\s*cloze_answer:/ nextgroup=fdClozeVal skipwhite
 syntax match fdClozeVal /.*$/ contained
@@ -62,6 +68,11 @@ hi def link fdNullVal       Comment
 
 hi def link fdIpaKey        Label
 hi def link fdIpaVal        Number
+
+hi def link fdPatternKey    Macro
+hi def link fdPatternVal    Identifier
+hi def link fdStructKey     Label
+hi def link fdStructVal     String
 
 hi def link fdClozeKey      Label
 hi def link fdClozeVal      Underlined

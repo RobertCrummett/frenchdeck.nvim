@@ -7,12 +7,14 @@ Open any deck in your regular Neovim (or run `:FrenchUnits`) and tab through car
 ## Features
 
 - **Simple, colorscheme-native highlighting:** Links strictly to standard Neovim groups (`hi def link`), so it looks clean in any theme.
-- **No manual 1–4 self-rating required:**
-  - `<leader>ft` (`:FrenchDeckDrill`) — Type/cloze drill that auto-grades & logs your FSRS interval.
+- **Evidence-based SLA built in (defeats rote quote memorization):**
+  - `:FrenchDaily` — Generates & opens an **interleaved daily session** shuffling struggles, due FSRS reviews, minimal pairs, and rotated variants across all unlocked units.
+  - `<leader>ft` / `<leader>fT` — **Variable practice** type/cloze drills (rotates through everyday `variants:` offline, or synthesizes a brand-new sentence via Glimmer when online).
+  - `<leader>fe` (`:FrenchEar`) — Blind **minimal-pair ear training** (`/y/` vs `/u/`, nasals, liaisons, tenses).
+  - `<leader>fS` (`:FrenchShadow`) — **Shadowing loop** (`0.72x` slow → `1.0x` native → record & IPA/prosody check).
+  - `<leader>fp` (`:FrenchProduce`) — **Pushed output** (write your own original French sentence for the card's `pattern:`; critiqued by Glimmer when online).
   - `<leader>fv` (`:FrenchDeckSpeakCheck`) — Speak aloud for local Wav2Vec2 IPA check & auto-logged FSRS progress.
-  - `<leader>fy` / `<leader>fx` — Quick "Got it" / "Practice again" when reading or listening.
-  - `<leader>fc` — Complete the whole deck/unit and unlock the next CEFR tier.
-  - `<leader>fu` — Undo last logged review.
+  - `<leader>fy` / `<leader>fx` / `<leader>fc` / `<leader>fu` — Quick Pass, Practice Again, Complete Deck, and Undo.
 - **Editable, portable struggle history (`data/struggles.yaml`):** Missed drills, weak phonemes, and `<leader>fx` retries are automatically logged to plain-text YAML (preserving your personal notes) and fed into Glimmer coaching. Open anytime with `<leader>fh` / `:FrenchStruggles`.
 - **Inline progress badges:** Subtle `[new]`, `[due]`, `[ok 4d]` virtual text right on each `- id:` line.
 - **Natural card flipping & audio:** `<Tab>` / `<S-Tab>` (and `]]` / `[[`), `<leader>fr` / `<leader>fs` (`1.0x` / `0.72x` French TTS), `<leader>fi` (plain-English IPA), `<leader>fw` (offline Wiktionary), `<leader>fg` (Glimmer coach), `<leader>fn` (sidecar notes).

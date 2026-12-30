@@ -12,9 +12,29 @@ vim.api.nvim_create_user_command("FrenchStudy", function()
   fd().toggle_study_mode(0)
 end, { desc = "Toggle frenchdeck study mode on the current buffer" })
 
+vim.api.nvim_create_user_command("FrenchDaily", function()
+  fd().open_daily()
+end, { desc = "Generate and open today's interleaved French session deck" })
+
 vim.api.nvim_create_user_command("FrenchUnits", function()
   fd().pick_unit()
 end, { desc = "Pick and open any CEFR French lesson deck" })
+
+vim.api.nvim_create_user_command("FrenchEar", function()
+  fd().drill_ear()
+end, { desc = "Blind minimal-pair ear discrimination check" })
+
+vim.api.nvim_create_user_command("FrenchShadow", function()
+  fd().drill_shadow()
+end, { desc = "Shadowing loop: 0.72x slow -> 1.0x native -> record & score" })
+
+vim.api.nvim_create_user_command("FrenchProduce", function()
+  fd().drill_produce()
+end, { desc = "Pushed output: write your own original French sentence for card pattern" })
+
+vim.api.nvim_create_user_command("FrenchDeckNovel", function()
+  fd().drill_type(nil, true)
+end, { desc = "Generate a brand-new Glimmer sentence for the card's grammar pattern" })
 
 vim.api.nvim_create_user_command("FrenchStats", function()
   fd().show_stats()

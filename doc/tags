@@ -1,4 +1,5 @@
 :FrenchCoach	frenchdeck.txt	/*:FrenchCoach*
+:FrenchDaily	frenchdeck.txt	/*:FrenchDaily*
 :FrenchDeckAgain	frenchdeck.txt	/*:FrenchDeckAgain*
 :FrenchDeckComplete	frenchdeck.txt	/*:FrenchDeckComplete*
 :FrenchDeckDrill	frenchdeck.txt	/*:FrenchDeckDrill*
@@ -6,13 +7,17 @@
 :FrenchDeckLookup	frenchdeck.txt	/*:FrenchDeckLookup*
 :FrenchDeckNext	frenchdeck.txt	/*:FrenchDeckNext*
 :FrenchDeckNotes	frenchdeck.txt	/*:FrenchDeckNotes*
+:FrenchDeckNovel	frenchdeck.txt	/*:FrenchDeckNovel*
 :FrenchDeckPass	frenchdeck.txt	/*:FrenchDeckPass*
 :FrenchDeckPrev	frenchdeck.txt	/*:FrenchDeckPrev*
 :FrenchDeckSpeak	frenchdeck.txt	/*:FrenchDeckSpeak*
 :FrenchDeckSpeakCheck	frenchdeck.txt	/*:FrenchDeckSpeakCheck*
 :FrenchDeckSpeakSlow	frenchdeck.txt	/*:FrenchDeckSpeakSlow*
 :FrenchDeckUndo	frenchdeck.txt	/*:FrenchDeckUndo*
+:FrenchEar	frenchdeck.txt	/*:FrenchEar*
 :FrenchLogStruggle	frenchdeck.txt	/*:FrenchLogStruggle*
+:FrenchProduce	frenchdeck.txt	/*:FrenchProduce*
+:FrenchShadow	frenchdeck.txt	/*:FrenchShadow*
 :FrenchStats	frenchdeck.txt	/*:FrenchStats*
 :FrenchStruggles	frenchdeck.txt	/*:FrenchStruggles*
 :FrenchStudy	frenchdeck.txt	/*:FrenchStudy*
@@ -27,6 +32,7 @@ frenchdeck-install	frenchdeck.txt	/*frenchdeck-install*
 frenchdeck-intro	frenchdeck.txt	/*frenchdeck-intro*
 frenchdeck-ipa	frenchdeck.txt	/*frenchdeck-ipa*
 frenchdeck-mappings	frenchdeck.txt	/*frenchdeck-mappings*
+frenchdeck-method	frenchdeck.txt	/*frenchdeck-method*
 frenchdeck-progress	frenchdeck.txt	/*frenchdeck-progress*
 frenchdeck-pronunciation	frenchdeck.txt	/*frenchdeck-pronunciation*
 frenchdeck-quickstart	frenchdeck.txt	/*frenchdeck-quickstart*

@@ -7,12 +7,13 @@ CONTENTS                                                 *frenchdeck-contents*
     2. Quick Start ................................... |frenchdeck-quickstart|
     3. Installation & Configuration .................. |frenchdeck-install|
     4. Keymaps (Study Mode) .......................... |frenchdeck-mappings|
-    5. Auto-Graded Drills & Progress Logging ......... |frenchdeck-progress|
-    6. Commands ...................................... |frenchdeck-commands|
-    7. Deck YAML Format .............................. |frenchdeck-format|
-    8. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
-    9. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
-   10. Troubleshooting ............................... |frenchdeck-troubleshoot|
+    5. Evidence-Based Learning Method (SLA) .......... |frenchdeck-method|
+    6. Auto-Graded Drills & Progress Logging ......... |frenchdeck-progress|
+    7. Commands ...................................... |frenchdeck-commands|
+    8. Deck YAML Format .............................. |frenchdeck-format|
+    9. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
+   10. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
+   11. Troubleshooting ............................... |frenchdeck-troubleshoot|
 
 ==============================================================================
 1. INTRODUCTION                                             *frenchdeck-intro*
@@ -97,8 +98,12 @@ Active on `frenchdeck` buffers while study mode is ON (toggle anytime with
     `<leader>fh`    n   Open editable struggle history (`data/struggles.yaml`)
 
     Auto-Graded Drills & Progress Logging ~
-    `<leader>ft`    n   Type / Cloze drill (auto-grades & logs FSRS)
+    `<leader>ft`    n   Type / Cloze drill (rotates variants automatically)
+    `<leader>fT`    n   Novel Glimmer sentence drill for same grammar pattern
+    `<leader>fe`    n   Blind minimal-pair ear check (A vs B audio)
     `<leader>fv`    n   Speak & IPA check (auto-grades & logs FSRS)
+    `<leader>fS`    n   Shadowing loop (0.72x slow -> 1.0x -> record & score)
+    `<leader>fp`    n   Pushed output (write YOUR own sentence for pattern)
     `<leader>fy`    n   Log card "Got it" (Pass -> FSRS Good, next card)
     `<leader>fx`    n   Log card "Practice again" (FSRS Again)
     `<leader>fc`    n   Mark entire current deck/unit complete
@@ -108,7 +113,38 @@ Inside any popup split (`<leader>fw`, `<leader>fi`, `<leader>fv`, `<leader>fg`,
 or |:FrenchStats|), press `q` or `<Esc>` to dismiss and return to your deck.
 
 ==============================================================================
-5. AUTO-GRADED DRILLS & PROGRESS LOGGING                 *frenchdeck-progress*
+5. EVIDENCE-BASED LEARNING METHOD (SLA)                    *frenchdeck-method*
+
+Designed around Second Language Acquisition (SLA) & cognitive science to
+prevent rote quote memorization and maximize real-world transfer:
+
+  1. Interleaved Practice (|:FrenchDaily|):
+     Instead of studying one grammar topic in a silo, `:FrenchDaily` builds
+     `data/daily_session.yaml` shuffling active struggles, FSRS-due reviews,
+     minimal pairs, and new cards across all unlocked units.
+
+  2. Variable Practice (Anti-Cheating `variants:` & `<leader>fT`):
+     Cultural quotes hook your memory and anchor a reusable `pattern:`, but
+     repeat drills automatically rotate through sibling everyday `variants:`
+     (and `<leader>fT` asks Glimmer to invent a brand-new sentence!) so your
+     brain internalizes the grammar rather than memorizing one fixed quote.
+
+  3. Minimal-Pair Ear Training (`<leader>fe` / |:FrenchEar|):
+     Blindly plays one side of a French contrast (e.g., `/y/` vs `/u/`,
+     `bon/banc/bain`, `ils sont / ils ont`) to defeat foreign-language
+     deafness.
+
+  4. Shadowing (`<leader>fS` / |:FrenchShadow|):
+     Plays `0.72x` slow -> `1.0x` native speed -> immediately records you
+     shadowing the rhythm & intonation to build oral muscle memory.
+
+  5. Pushed Output (`<leader>fp` / |:FrenchProduce| — Swain's Hypothesis):
+     Forces you to construct an original French sentence using the card's
+     `pattern:`. Glimmer critiques naturalness & grammar when online; offline
+     mode checks structure and archives your sentence to `data/notes/`.
+
+==============================================================================
+6. AUTO-GRADED DRILLS & PROGRESS LOGGING                 *frenchdeck-progress*
 
 Rather than forcing manual Anki 1-4 self-rating on every card, `frenchdeck`
 computes FSRS intervals automatically from active performance:
@@ -141,7 +177,12 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
     struggles to Glimmer for personalized coaching.
 
 ==============================================================================
-6. COMMANDS                                             *frenchdeck-commands*
+7. COMMANDS                                             *frenchdeck-commands*
+
+*:FrenchDaily*
+    Generate and open today's interleaved daily session (`data/daily_session.yaml`),
+    mixing active struggles, due FSRS reviews, minimal pairs, and rotated
+    everyday variants across all unlocked units.
 
 *:FrenchUnits*
     Open a native Neovim picker (`vim.ui.select`) listing all CEFR units
@@ -169,8 +210,25 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
     notes). Falls back to the offline plain-English IPA guide when offline.
 
 *:FrenchDeckDrill* [cloze|written|spoken]
-    Prompt in Neovim to type the cloze word or French phrase, auto-grade it,
+    Prompt in Neovim using the card's rotated everyday variant, auto-grade it,
     log FSRS progress, refresh badges, and advance on pass.
+
+*:FrenchDeckNovel*
+    Same as |:FrenchDeckDrill|, asking Glimmer to generate a brand-new
+    never-before-seen sentence for the card's `pattern:` (falls back to
+    offline variants if Glimmer is down).
+
+*:FrenchEar*
+    Blind minimal-pair ear discrimination drill (plays A or B via local TTS
+    and grades your choice).
+
+*:FrenchShadow*
+    Shadowing drill: plays `0.72x` slow -> `1.0x` native speed -> records
+    your voice on the local GPU and grades IPA + prosody rhythm.
+
+*:FrenchProduce*
+    Pushed output drill: prompts you to invent your own original French
+    sentence using the card's `pattern:`, evaluated by Glimmer when online.
 
 *:FrenchDeckSpeakCheck*
     Record speech via your local RTX 4050 mic, compare raw Wav2Vec2 IPA
@@ -206,7 +264,7 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
     Open the unit's sidecar Markdown notes file (`data/notes/<unit>.md`).
 
 ==============================================================================
-7. DECK YAML FORMAT                                       *frenchdeck-format*
+8. DECK YAML FORMAT                                       *frenchdeck-format*
 
 Files matching `decks/<level>/*.yaml` automatically receive
 `filetype=frenchdeck`. Each card is a YAML list entry: >yaml
@@ -232,7 +290,7 @@ Files matching `decks/<level>/*.yaml` automatically receive
 <
 
 ==============================================================================
-8. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
+9. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
 
 Every syntax group uses `hi def link` to a built-in Neovim group, so it
 adapts seamlessly to any light or dark colorscheme:
@@ -256,7 +314,7 @@ To customize any group in your `init.lua`: >lua
 <
 
 ==============================================================================
-9. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                   *frenchdeck-ipa*
+10. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                  *frenchdeck-ipa*
                                                    *frenchdeck-pronunciation*
 
 Use `:help frenchdeck-ipa` (or press `<leader>fi` on any card) whenever you
@@ -297,7 +355,7 @@ CONSONANTS & GLIDES ~
             following vowel (e.g., "les yeux" -> "lay-zyø").
 
 ==============================================================================
-10. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
+11. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
 
 Audio says VRAM conflict with Skydive daemon ~
     If the background voice daemon (`.\voice.ps1 start`) is holding the GPU,
