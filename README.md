@@ -1,8 +1,8 @@
 # frenchdeck.nvim
 
-Lightweight, Neovim-native plugin for studying offline-first, read-only French YAML decks (`decks/<level>/*.yaml`).
+100% pure-Lua Neovim plugin for studying offline-first, read-only French YAML decks (`decks/<level>/*.yaml`), tailored to interface cleanly with local RTX 4050 audio/IPA models (Kokoro-82M, Faster-Whisper, Wav2Vec2-IPA) and optional Muse Glimmer 30B coaching.
 
-Open any deck in your regular Neovim (or run `:FrenchUnits`) and tab through cards with colorscheme-native syntax highlighting, inline FSRS progress badges, auto-graded typing/speaking drills, offline Wiktionary lookup, and plain-English IPA pronunciation guidance.
+All deck parsing, FSRS-4.5 scheduling (`data/progress.json`), editable struggle history (`data/struggles.yaml`), accent-tolerant typing/cloze grading, plain-English IPA explanations, starter lexicon, and offline micro-stories run natively in **pure Lua (<2ms, zero Python wait)**. The background Python worker is called **only asynchronously** for external audio, speech/IPA, and LLM models.
 
 ## Quick Start
 

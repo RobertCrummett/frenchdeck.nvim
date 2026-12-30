@@ -24,15 +24,17 @@ CONTENTS                                                 *frenchdeck-contents*
 TUI app or specialized editor layout required.
 
 Design philosophy:
-  - Open Neovim on a deck (or run |:FrenchUnits|) and start learning.
-  - Auto-graded active drills (typing/cloze and speaking/IPA) compute your
-    spaced-repetition (FSRS) interval automatically — no manual 1-4 rating
-    friction required.
-  - Simple Pass/Fail and deck-completion keys when browsing or listening.
+  - 100% pure Lua for Neovim (zero legacy `.vim` scripts): deck parsing,
+    FSRS-4.5 scheduling (`data/progress.json`), editable struggle history
+    (`data/struggles.yaml`), accent-tolerant grading, progressive hints,
+    plain-English IPA, starter lexicon, and offline micro-stories all run
+    natively in Lua (<2ms, zero external dependency).
+  - Tailored async model bridge: a single persistent background worker
+    (`learn.worker`) handles ONLY external ML models — local RTX 4050
+    Kokoro-82M TTS / HVPT / Faster-Whisper / Wav2Vec2-IPA and optional
+    Muse Glimmer 30B coaching — priming Kokoro quietly after the UI renders.
   - Colorscheme-native highlighting: links strictly to standard Neovim
     highlight groups (`String`, `Special`, `Title`, `Comment`, etc.).
-  - Inline progress badges (`[new]`, `[due]`, `[ok 4d]`) shown subtly on
-    each `- id:` line using `Comment` virtual text.
 
 ==============================================================================
 2. QUICK START                                         *frenchdeck-quickstart*

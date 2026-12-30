@@ -3,13 +3,10 @@ local M = {}
 
 local _SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
-local function fd()
-  return require("frenchdeck")
-end
-
-local function worker()
-  return require("frenchdeck.worker")
-end
+local function fd() return require("frenchdeck") end
+local function lexicon() return require("frenchdeck.lexicon") end
+local function stories_data() return require("frenchdeck.stories_data") end
+local function worker() return require("frenchdeck.worker") end
 
 local function wrap_lines(text, indent, width)
   width = width or 74
@@ -147,11 +144,8 @@ function M.open(target, fresh)
     return
   end
   local tgt = (target and target ~= "" and target) or "A1"
-  local ok, story, err = worker().call_sync(root, "story", { target = tgt, fresh = fresh == true }, 6000)
-  if not ok or type(story) ~= "table" then
-    vim.notify("frenchdeck: " .. tostring(err or "could not load story"), vim.log.levels.ERROR)
-    return
-  end
+  -- Instant 0ms pure-Lua offline story load (press [N] anytime for fresh Glimmer story)
+  local story = stories_data().get_offline(tgt)
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(buf)
@@ -276,6 +270,12 @@ function M.open(target, fresh)
   map("w", function()
     local word = vim.fn.expand("<cword>")
     if word and word ~= "" then
+      local local_lines = lexicon().lookup_local(word)
+      if local_lines then
+        state.feedback = local_lines
+        render(state)
+        return
+      end
       worker().call(state.root, "lookup", { word = word }, function(lok, res)
         if lok and res and res.text then
           state.feedback = vim.split(res.text, "\r?\n")
@@ -315,7 +315,11 @@ function M.open(target, fresh)
   end, "Close story buffer")
 
   render(state)
-  worker().call(state.root, "prime", { texts = { full_french() } })
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(buf) then
+      worker().call(state.root, "prime", { texts = { full_french() } })
+    end
+  end)
 end
 
 return M

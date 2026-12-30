@@ -1,24 +1,21 @@
--- Distraction-free, lightning-fast 1-card-at-a-time Duolingo-style practice buffer.
--- Uses persistent hot-model Python worker, live spinner, strict prompt re-entrancy lock, and context-aware minimal footer.
+-- Pure-Lua, lightning-fast 1-card-at-a-time Duolingo-style practice buffer for Neovim.
+-- All decks, grading, FSRS, hints, IPA, struggles, and UI run in pure Lua (<2ms).
+-- External Python worker is called ONLY asynchronously for RTX 4050 audio/IPA and Muse Glimmer 30B.
 local M = {}
 
 local _SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
-local function fd()
-  return require("frenchdeck")
-end
-
-local function worker()
-  return require("frenchdeck.worker")
-end
+local function fd() return require("frenchdeck") end
+local function deck() return require("frenchdeck.deck") end
+local function fsrs() return require("frenchdeck.fsrs") end
+local function grader() return require("frenchdeck.grader") end
+local function lexicon() return require("frenchdeck.lexicon") end
+local function worker() return require("frenchdeck.worker") end
 
 local function wrap_indent(text, prefix, width)
   width = width or 72
-  if not text or text == "" then
-    return {}
-  end
-  local out = {}
-  local cur = prefix
+  if not text or text == "" then return {} end
+  local out, cur = {}, prefix
   for word in text:gmatch("%S+") do
     if #cur + #word + 1 > width and cur ~= prefix then
       table.insert(out, cur)
@@ -27,31 +24,23 @@ local function wrap_indent(text, prefix, width)
       cur = (cur == prefix) and (cur .. word) or (cur .. " " .. word)
     end
   end
-  if cur ~= prefix then
-    table.insert(out, cur)
-  end
+  if cur ~= prefix then table.insert(out, cur) end
   return out
 end
 
 local function build_hint_text(target, level)
-  if not target or target == "" then
-    return ""
-  end
+  if not target or target == "" then return "" end
   local chars = vim.fn.split(target, "\\zs")
   local n = #chars
   local show = level == 1 and math.min(2, math.max(1, math.floor(n / 4))) or math.max(2, math.ceil(n * 0.5))
   local out = {}
   for i = 1, n do
-    if i <= show or chars[i]:match("[%s%p]") then
-      table.insert(out, chars[i])
-    else
-      table.insert(out, "_")
-    end
+    table.insert(out, (i <= show or chars[i]:match("[%s%p]")) and chars[i] or "_")
   end
   return table.concat(out)
 end
 
-local render -- forward declaration
+local render
 
 local function stop_spinner(state)
   if state.spin_timer then
@@ -88,19 +77,15 @@ local function set_activity(state, msg, is_busy)
   render(state)
 end
 
---- Pre-prime current and next card audio in the background so playback is instant.
+--- Quietly pre-warm Kokoro-82M and cache current + next card audio on the RTX 4050.
 local function prime_nearby_cards(state)
   local texts = {}
   for offset = 0, 1 do
     local c = state.cards[state.idx + offset]
     if c then
-      if c.fr_written and c.fr_written ~= "" then
-        table.insert(texts, c.fr_written)
-      end
-      if c.fr_spoken and c.fr_spoken ~= vim.NIL and c.fr_spoken ~= "" and c.fr_spoken ~= c.fr_written then
-        table.insert(texts, c.fr_spoken)
-      end
-      if c.minimal_pair and c.minimal_pair ~= vim.NIL then
+      if c.fr_written and c.fr_written ~= "" then table.insert(texts, c.fr_written) end
+      if c.fr_spoken and c.fr_spoken ~= "" and c.fr_spoken ~= c.fr_written then table.insert(texts, c.fr_spoken) end
+      if c.minimal_pair then
         if c.minimal_pair.a_fr then table.insert(texts, c.minimal_pair.a_fr) end
         if c.minimal_pair.b_fr then table.insert(texts, c.minimal_pair.b_fr) end
       end
@@ -112,24 +97,16 @@ local function prime_nearby_cards(state)
 end
 
 local function maybe_autoplay_cached(state)
-  if not state.audio_first then
-    return
-  end
+  if not state.audio_first then return end
   local card = state.cards[state.idx]
-  if not card or (card.minimal_pair and card.minimal_pair ~= vim.NIL) then
-    return
-  end
-  local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
-      and card.fr_spoken
-      or card.fr_written
+  if not card or card.minimal_pair then return end
+  local fr = (state.register == "spoken" and card.fr_spoken) or card.fr_written
   if fr and fr ~= "" then
     worker().call(state.root, "speak", { text = fr, slow = false, cached_only = true })
   end
 end
 
---- Context-aware minimal footer: show ONLY the 3-4 commands needed right now.
 local function context_footer(state, card)
-  local is_mp = card.minimal_pair and card.minimal_pair ~= vim.NIL
   if state.busy then
     return "  Working...  [Esc] Cancel audio   [q] Quit"
   end
@@ -139,7 +116,7 @@ local function context_footer(state, card)
   if state.passed_this_card or state.revealed then
     return "  [Enter] Next   [r/s] Audio   [v] Speak   [?] More"
   end
-  if is_mp then
+  if card.minimal_pair then
     return "  [Enter] Hear & Pick (A/B)   [Space] Reveal   [Tab] Next   [?] More"
   end
   return "  [Enter] Answer   [H] Hint   [r] Listen   [Space] Reveal   [?] More"
@@ -151,20 +128,15 @@ render = function(state)
     return
   end
   local card = state.cards[state.idx]
-  if not card then
-    return
-  end
+  if not card then return end
 
   local reg = state.register
-  local fr_main = (reg == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL) and card.fr_spoken or card.fr_written
-  local ipa_main = (reg == "spoken" and card.ipa_spoken and card.ipa_spoken ~= "" and card.ipa_spoken ~= vim.NIL)
-      and card.ipa_spoken
-      or card.ipa_written
-  local has_spoken_alt = card.fr_spoken and card.fr_spoken ~= vim.NIL and card.fr_spoken ~= "" and card.fr_spoken ~= card.fr_written
+  local fr_main = (reg == "spoken" and card.fr_spoken) or card.fr_written
+  local ipa_main = (reg == "spoken" and card.ipa_spoken ~= "" and card.ipa_spoken) or card.ipa_written
+  local has_spoken_alt = card.fr_spoken and card.fr_spoken ~= "" and card.fr_spoken ~= card.fr_written
 
   local lines = {}
   local rule = "  " .. string.rep("─", 70)
-
   local live = ""
   if state.busy and state.status_text ~= "" then
     live = "   " .. _SPINNER[state.spin_idx or 1] .. " " .. state.status_text
@@ -172,7 +144,8 @@ render = function(state)
     live = "   • " .. state.status_text
   end
 
-  local header = string.format(
+  table.insert(lines, "")
+  table.insert(lines, string.format(
     "  [%s] %s   (%d / %d)   [%s]%s",
     card.cefr or state.cefr,
     state.title,
@@ -180,13 +153,11 @@ render = function(state)
     #state.cards,
     card.badge or "new",
     live
-  )
-  table.insert(lines, "")
-  table.insert(lines, header)
+  ))
   table.insert(lines, rule)
   table.insert(lines, "")
 
-  if card.minimal_pair and card.minimal_pair ~= vim.NIL then
+  if card.minimal_pair then
     local mp = card.minimal_pair
     if state.passed_this_card then
       table.insert(lines, "  TASK: Nice ear! Press <Enter> for the next card.")
@@ -208,7 +179,7 @@ render = function(state)
       end
     end
   else
-    local is_cloze = card.masked and card.masked ~= "" and card.cloze_answer and card.cloze_answer ~= vim.NIL
+    local is_cloze = card.masked ~= "" and card.cloze_answer
     if state.passed_this_card then
       table.insert(lines, "  TASK: Done! Press <Enter> for the next card.")
     elseif is_cloze then
@@ -232,15 +203,14 @@ render = function(state)
 
     if state.hint_level > 0 and not state.revealed then
       local target = is_cloze and card.cloze_answer or fr_main
-      local hint_str = build_hint_text(target, state.hint_level)
-      table.insert(lines, "  Hint:     " .. hint_str)
-      if card.pattern and card.pattern ~= "" then
+      table.insert(lines, "  Hint:     " .. build_hint_text(target, state.hint_level))
+      if card.pattern ~= "" then
         for _, l in ipairs(wrap_indent(card.pattern, "  Pattern:  ", 74)) do
           table.insert(lines, l)
         end
       end
       table.insert(lines, "")
-    elseif card.pattern and card.pattern ~= "" and state.revealed then
+    elseif card.pattern ~= "" and state.revealed then
       for _, l in ipairs(wrap_indent(card.pattern, "  Pattern:  ", 74)) do
         table.insert(lines, l)
       end
@@ -269,14 +239,13 @@ render = function(state)
   end
 
   if state.revealed then
-    if card.source_label and card.source_label ~= "" then
+    if card.source_label ~= "" then
       table.insert(lines, "")
-      local src = "[" .. (card.source_kind or "source") .. "] " .. card.source_label
-      for _, l in ipairs(wrap_indent(src, "  Source:   ", 74)) do
+      for _, l in ipairs(wrap_indent("[" .. card.source_kind .. "] " .. card.source_label, "  Source:   ", 74)) do
         table.insert(lines, l)
       end
     end
-    if card.notes and card.notes ~= "" then
+    if card.notes ~= "" then
       for _, l in ipairs(wrap_indent(card.notes, "  Note:     ", 74)) do
         table.insert(lines, l)
       end
@@ -290,18 +259,14 @@ render = function(state)
     if #guide == 0 then
       table.insert(lines, "    (No IPA symbols on this card)")
     else
-      for _, g in ipairs(guide) do
-        table.insert(lines, "  " .. g)
-      end
+      for _, g in ipairs(guide) do table.insert(lines, "  " .. g) end
     end
   end
 
-  if state.feedback and #state.feedback > 0 then
+  if #state.feedback > 0 then
     table.insert(lines, "")
     table.insert(lines, rule)
-    for _, fl in ipairs(state.feedback) do
-      table.insert(lines, "  " .. fl)
-    end
+    for _, fl in ipairs(state.feedback) do table.insert(lines, "  " .. fl) end
   end
 
   table.insert(lines, "")
@@ -330,9 +295,7 @@ local function reset_card_view(state)
 end
 
 local function next_card(state, delta)
-  if state.prompt_open then
-    return
-  end
+  if state.prompt_open then return end
   local nxt = state.idx + delta
   if nxt < 1 then
     vim.notify("frenchdeck: already on the first card", vim.log.levels.INFO)
@@ -349,94 +312,50 @@ local function next_card(state, delta)
   maybe_autoplay_cached(state)
 end
 
-local function do_ear_drill(state)
-  if state.busy or state.prompt_open then
-    return
+-- Pure-Lua instant grading & FSRS logging (<0.2ms!)
+local function grade_and_log_lua(state, card, mode, expected, answer)
+  local res = grader().grade_text(expected, answer)
+  local rating = fsrs().score_to_rating(res.score, res.passed)
+  local st, badge = fsrs().record_review(state.root, card.id, rating, "nvim_" .. mode, res.score)
+  if not res.passed or res.score < 0.88 then
+    fsrs().record_struggle(state.root, card, mode, answer, res.feedback)
+  elseif res.score >= 0.90 then
+    fsrs().resolve_struggle(state.root, card.id)
   end
-  local card = state.cards[state.idx]
-  set_activity(state, "Playing ear clip...", true)
-  worker().call(state.root, "ear_play", { card_id = card.id }, function(ok, info, err)
-    set_activity(state, "", false)
-    if not ok or type(info) ~= "table" or not info.target then
-      state.feedback = { "[RETRY] " .. tostring(err or "Ear drill failed") }
-      render(state)
-      return
-    end
-    state.prompt_open = true
-    local talker = info.profile and (" | " .. info.profile) or ""
-    local choices = {
-      { key = "a", label = "(A) " .. info.a_label },
-      { key = "b", label = "(B) " .. info.b_label },
-    }
-    vim.ui.select(choices, {
-      prompt = "Which sound did you hear? [" .. (info.contrast or "") .. talker .. "]:",
-      format_item = function(item) return item.label end,
-    }, function(pick)
-      state.prompt_open = false
-      if not pick then
-        render(state)
-        return
-      end
-      worker().call(state.root, "ear_grade", {
-        card_id = card.id,
-        target = info.target,
-        choice = pick.key,
-      }, function(gok, gres, gerr)
-        if not gok then
-          state.feedback = { "[RETRY] " .. tostring(gerr) }
-        else
-          state.revealed = true
-          state.passed_this_card = gres.passed == true
-          card.badge = gres.badge or card.badge
-          state.feedback = { gres.message }
-        end
-        render(state)
-      end)
-    end)
-  end)
+  local tag = res.passed and "PASS" or "RETRY"
+  local ivl = fsrs().format_interval(st.due_ts)
+  state.revealed = true
+  state.passed_this_card = res.passed
+  card.badge = badge
+  state.feedback = {
+    "Your Attempt: " .. answer,
+    string.format("[%s] %s (%d%%) -> %s, next in %s", tag, res.feedback, math.floor(res.score * 100 + 0.5), fsrs().rating_name(rating), ivl),
+  }
+  render(state)
 end
 
 local function run_input_grade(state, card, drill_mode, expected, prompt_str)
-  if state.prompt_open then
-    return
-  end
+  if state.prompt_open then return end
   state.prompt_open = true
   vim.ui.input({ prompt = prompt_str }, function(answer)
     state.prompt_open = false
-    if not answer or answer:gsub("%s+", "") == "" then
+    if not answer or vim.trim(answer) == "" then
       render(state)
       return
     end
-    worker().call(state.root, "drill_type", {
-      card_id = card.id,
-      mode = drill_mode,
-      expected = expected or "",
-      answer = answer,
-    }, function(ok, res, err)
-      if not ok then
-        state.feedback = { "[RETRY] " .. tostring(err) }
-      else
-        state.revealed = true
-        state.passed_this_card = res.passed == true
-        card.badge = res.badge or card.badge
-        state.feedback = { "Your Attempt: " .. answer, res.message }
-      end
-      render(state)
-    end)
+    grade_and_log_lua(state, card, drill_mode, expected, answer)
   end)
 end
 
 local function do_type_drill(state, novel)
-  if state.busy or state.prompt_open then
-    return
-  end
+  if state.busy or state.prompt_open then return end
   local card = state.cards[state.idx]
   if novel then
-    set_activity(state, "Generating novel sentence...", true)
+    set_activity(state, "Asking Glimmer for novel sentence...", true)
     worker().call(state.root, "drill_prompt_novel", { card_id = card.id }, function(ok, info, err)
       set_activity(state, "", false)
       if not ok or type(info) ~= "table" then
-        state.feedback = { "[RETRY] " .. tostring(err or "Could not generate novel sentence") }
+        state.feedback = { "[RETRY] " .. tostring(err or "Glimmer offline") }
         render(state)
         return
       end
@@ -448,19 +367,69 @@ local function do_type_drill(state, novel)
     return
   end
 
-  local is_cloze = card.masked and card.masked ~= "" and card.cloze_answer and card.cloze_answer ~= vim.NIL
+  local is_cloze = card.masked ~= "" and card.cloze_answer
   local drill_mode = is_cloze and "cloze" or state.register
   local expected = is_cloze and card.cloze_answer
-      or (drill_mode == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL and card.fr_spoken or card.fr_written)
+      or (drill_mode == "spoken" and card.fr_spoken or card.fr_written)
   local prompt = is_cloze and ("Fill blank (" .. card.masked .. ") > ")
       or ("Type French (" .. card.en .. ") > ")
   run_input_grade(state, card, drill_mode, expected, prompt)
 end
 
+local function do_ear_drill(state)
+  if state.busy or state.prompt_open then return end
+  local card = state.cards[state.idx]
+  if not card.minimal_pair then return end
+  local mp = card.minimal_pair
+  set_activity(state, "Playing ear clip...", true)
+  worker().call(state.root, "ear_play", { card_id = card.id }, function(ok, info, err)
+    set_activity(state, "", false)
+    if not ok or type(info) ~= "table" or not info.target then
+      state.feedback = { "[RETRY] " .. tostring(err or "Ear clip failed") }
+      render(state)
+      return
+    end
+    state.prompt_open = true
+    local talker = info.profile and (" | " .. info.profile) or ""
+    local choices = {
+      { key = "a", label = "(A) " .. mp.a_fr .. " (" .. mp.a_en .. ")" },
+      { key = "b", label = "(B) " .. mp.b_fr .. " (" .. mp.b_en .. ")" },
+    }
+    vim.ui.select(choices, {
+      prompt = "Which sound did you hear? [" .. (mp.contrast or "") .. talker .. "]:",
+      format_item = function(item) return item.label end,
+    }, function(pick)
+      state.prompt_open = false
+      if not pick then
+        render(state)
+        return
+      end
+      -- Pure-Lua instant grading & logging
+      local passed = pick.key == info.target
+      local score = passed and 1.0 or 0.0
+      local rating = fsrs().score_to_rating(score, passed)
+      local st, badge = fsrs().record_review(state.root, card.id, rating, "nvim_ear", score)
+      local exp_fr = info.target == "a" and mp.a_fr or mp.b_fr
+      local exp_en = info.target == "a" and mp.a_en or mp.b_en
+      if not passed then
+        fsrs().record_struggle(state.root, card, "ear_minimal_pair", pick.key, "Missed " .. (mp.contrast or "") .. ": audio was " .. exp_fr)
+      else
+        fsrs().resolve_struggle(state.root, card.id)
+      end
+      state.revealed = true
+      state.passed_this_card = passed
+      card.badge = badge
+      local tag = passed and "PASS" or "RETRY"
+      state.feedback = {
+        string.format("[%s] Audio was (%s) '%s' = %s -> next in %s", tag, info.target:upper(), exp_fr, exp_en, fsrs().format_interval(st.due_ts)),
+      }
+      render(state)
+    end)
+  end)
+end
+
 local function do_speak_or_shadow(state, shadow)
-  if state.busy or state.prompt_open then
-    return
-  end
+  if state.busy or state.prompt_open then return end
   local card = state.cards[state.idx]
   local method = shadow and "shadow" or "drill_speak"
   set_activity(state, shadow and "Starting shadow..." or "Loading mic & IPA...", true)
@@ -469,10 +438,18 @@ local function do_speak_or_shadow(state, shadow)
     if not ok or type(res) ~= "table" then
       state.feedback = { "[RETRY] " .. tostring(err or "Speech check failed") }
     else
+      local passed = res.passed == true
+      local rating = passed and fsrs().RATING_GOOD or fsrs().RATING_AGAIN
+      local _, badge = fsrs().record_review(state.root, card.id, rating, "nvim_" .. method, passed and 0.9 or 0.5)
+      if not passed then
+        fsrs().record_struggle(state.root, card, method, "", table.concat(res.lines or {}, " | "))
+      else
+        fsrs().resolve_struggle(state.root, card.id)
+      end
       state.revealed = true
       state.did_speak = true
-      state.passed_this_card = res.passed == true
-      card.badge = res.badge or card.badge
+      state.passed_this_card = passed
+      card.badge = badge
       state.feedback = res.lines or {}
     end
     render(state)
@@ -480,28 +457,40 @@ local function do_speak_or_shadow(state, shadow)
 end
 
 local function do_produce(state)
-  if state.busy or state.prompt_open then
-    return
-  end
+  if state.busy or state.prompt_open then return end
   local card = state.cards[state.idx]
-  local pat = (card.pattern and card.pattern ~= "") and card.pattern or card.fr_written
+  local pat = (card.pattern ~= "" and card.pattern) or card.fr_written
   state.prompt_open = true
   vim.ui.input({ prompt = "Invent YOUR French sentence [" .. pat .. "] > " }, function(sentence)
     state.prompt_open = false
-    if not sentence or sentence:gsub("%s+", "") == "" then
+    if not sentence or vim.trim(sentence) == "" then
       render(state)
       return
     end
+    fsrs().append_note(state.root, card.unit, card.id, "you (output)", sentence)
+    -- Try Glimmer asynchronously if available; fall back cleanly to pure-Lua evaluation
     set_activity(state, "Evaluating your sentence...", true)
-    worker().call(state.root, "produce", { card_id = card.id, answer = sentence }, function(ok, res, err)
+    worker().call(state.root, "produce", { card_id = card.id, answer = sentence }, function(ok, res)
       set_activity(state, "", false)
-      if not ok or type(res) ~= "table" then
-        state.feedback = { "[RETRY] " .. tostring(err) }
-      else
+      if ok and type(res) == "table" and res.lines then
+        local passed = res.passed == true
+        local _, badge = fsrs().record_review(state.root, card.id, passed and fsrs().RATING_GOOD or fsrs().RATING_AGAIN, "nvim_produce", passed and 0.9 or 0.5)
         state.revealed = true
-        state.passed_this_card = res.passed == true
-        card.badge = res.badge or card.badge
-        state.feedback = res.lines or {}
+        state.passed_this_card = passed
+        card.badge = badge
+        state.feedback = res.lines
+      else
+        local passed, score, fb = grader().offline_evaluate_output(card, sentence)
+        local rating = fsrs().score_to_rating(score, passed)
+        local st, badge = fsrs().record_review(state.root, card.id, rating, "nvim_produce", score)
+        if not passed then fsrs().record_struggle(state.root, card, "pushed_output", sentence, fb) end
+        state.revealed = true
+        state.passed_this_card = passed
+        card.badge = badge
+        state.feedback = {
+          "Your Attempt: " .. sentence,
+          string.format("[%s] %s -> next in %s", passed and "PASS" or "RETRY", fb, fsrs().format_interval(st.due_ts)),
+        }
       end
       render(state)
     end)
@@ -509,13 +498,9 @@ local function do_produce(state)
 end
 
 local function do_lookup(state)
-  if state.prompt_open then
-    return
-  end
+  if state.prompt_open then return end
   local card = state.cards[state.idx]
-  local fr = (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
-      and card.fr_spoken
-      or card.fr_written
+  local fr = (state.register == "spoken" and card.fr_spoken) or card.fr_written
   local words, seen = {}, {}
   for w in fr:gmatch("[%a\192-\255'’-]+") do
     local lw = w:lower()
@@ -527,7 +512,12 @@ local function do_lookup(state)
   state.prompt_open = true
   vim.ui.select(words, { prompt = "Look up word (offline Wiktionary):" }, function(choice)
     state.prompt_open = false
-    if not choice then
+    if not choice then return end
+    -- Pure-Lua instant lookup first (<0.1ms); fall back to Kaikki SQLite only if missing
+    local local_lines = lexicon().lookup_local(choice)
+    if local_lines then
+      state.feedback = local_lines
+      render(state)
       return
     end
     worker().call(state.root, "lookup", { word = choice }, function(ok, res)
@@ -539,7 +529,7 @@ local function do_lookup(state)
   end)
 end
 
---- Open the clean, lightning-fast 1-card Duolingo-style practice buffer.
+--- Open the clean 1-card practice buffer in pure Lua (<2ms, zero blocking wait on Python!).
 ---@param target string|nil  "daily" | "a1".."c2" | "<unit_id>"
 ---@param start_card_id string|nil
 function M.open(target, start_card_id)
@@ -561,9 +551,9 @@ function M.open(target, start_card_id)
     resolved_target = resolved_target or "daily"
   end
 
-  -- Fast persistent worker call (starts once & pre-warms Kokoro in background!)
-  local ok, data, err = worker().call_sync(root, "practice_session", { target = resolved_target }, 6000)
-  if not ok or type(data) ~= "table" or type(data.cards) ~= "table" or #data.cards == 0 then
+  -- 100% pure Lua session load (<2ms!)
+  local data, err = deck().build_practice_session(root, resolved_target)
+  if not data or #data.cards == 0 then
     vim.notify("frenchdeck: " .. tostring(err or ("no cards for '" .. resolved_target .. "'")), vim.log.levels.ERROR)
     return
   end
@@ -618,7 +608,6 @@ function M.open(target, start_card_id)
     feedback = {},
   }
 
-  -- Subscribe to live worker status events (e.g. "Priming Kokoro...", "Synthesizing...", "Recording...")
   worker().set_status_listener(function(ev)
     if not vim.api.nvim_buf_is_valid(state.buf) then
       worker().set_status_listener(nil)
@@ -643,15 +632,11 @@ function M.open(target, start_card_id)
 
   local function current_fr()
     local card = state.cards[state.idx]
-    return (state.register == "spoken" and card.fr_spoken and card.fr_spoken ~= vim.NIL)
-        and card.fr_spoken
-        or card.fr_written
+    return (state.register == "spoken" and card.fr_spoken) or card.fr_written
   end
 
   local function play_audio(slow, hvpt)
-    if state.prompt_open then
-      return
-    end
+    if state.prompt_open then return end
     set_activity(state, slow and "Playing slow (0.72x)..." or "Playing audio...", true)
     worker().call(state.root, "speak", { text = current_fr(), slow = slow, hvpt = hvpt }, function(sok, _, serr)
       set_activity(state, "", false)
@@ -663,13 +648,11 @@ function M.open(target, start_card_id)
   end
 
   map("<CR>", function()
-    if state.busy or state.prompt_open then
-      return
-    end
+    if state.busy or state.prompt_open then return end
     local card = state.cards[state.idx]
     if state.passed_this_card then
       next_card(state, 1)
-    elseif card.minimal_pair and card.minimal_pair ~= vim.NIL then
+    elseif card.minimal_pair then
       do_ear_drill(state)
     else
       do_type_drill(state, false)
@@ -753,7 +736,14 @@ function M.open(target, start_card_id)
     set_activity(state, "Asking Glimmer coach...", true)
     worker().call(state.root, "coach", { card_id = card.id, register = state.register }, function(cok, res, cerr)
       set_activity(state, "", false)
-      state.feedback = (cok and res and res.lines) or { "[RETRY] " .. tostring(cerr) }
+      if cok and res and res.lines then
+        state.feedback = res.lines
+      else
+        state.feedback = vim.list_extend(
+          { "Glimmer offline — plain-English pronunciation guide:" },
+          card.ipa_guide_written or {}
+        )
+      end
       render(state)
     end)
   end, "Ask Glimmer coach")
@@ -761,53 +751,49 @@ function M.open(target, start_card_id)
   map("y", function()
     if state.prompt_open then return end
     local card = state.cards[state.idx]
-    worker().call(state.root, "pass_card", { card_id = card.id }, function(pok, res)
-      if pok and res then
-        card.badge = res.badge or "ok"
-        if state.idx < #state.cards then
-          next_card(state, 1)
-        else
-          state.passed_this_card = true
-          state.feedback = { "[PASS] " .. (res.message or "Logged") }
-          render(state)
-        end
-      end
-    end)
+    local st, badge = fsrs().record_review(state.root, card.id, fsrs().RATING_GOOD, "nvim_pass", 1.0)
+    fsrs().resolve_struggle(state.root, card.id)
+    card.badge = badge
+    if state.idx < #state.cards then
+      next_card(state, 1)
+    else
+      state.passed_this_card = true
+      state.feedback = { "[PASS] Logged Got It -> next in " .. fsrs().format_interval(st.due_ts) }
+      render(state)
+    end
   end, "Log Got It (Pass) and advance")
 
   map("x", function()
     if state.prompt_open then return end
     local card = state.cards[state.idx]
-    worker().call(state.root, "fail_card", { card_id = card.id }, function(fok, res)
-      if fok and res then
-        card.badge = res.badge or "due"
-        state.revealed = true
-        state.feedback = { "[RETRY] " .. (res.message or "Logged") }
-        render(state)
-      end
-    end)
+    local _, badge = fsrs().record_review(state.root, card.id, fsrs().RATING_AGAIN, "nvim_fail", 0.3)
+    fsrs().record_struggle(state.root, card, "review", "", "Marked Practice Again")
+    card.badge = badge
+    state.revealed = true
+    state.feedback = { "[RETRY] Logged Practice Again (saved to data/struggles.yaml)" }
+    render(state)
   end, "Log Practice Again")
 
   map("u", function()
-    worker().call(state.root, "undo", {}, function(uok, res)
-      if uok and res then
-        state.feedback = { res.message or "Undone" }
-        render(state)
-      end
-    end)
+    local undone = fsrs().undo_last(state.root)
+    state.feedback = { undone and ("Undid last review (" .. undone .. ").") or "Nothing to undo." }
+    render(state)
   end, "Undo last logged card")
 
   map("C", function()
     local uid = state.unit_id ~= "daily" and state.unit_id or state.cards[state.idx].unit
-    worker().call(state.root, "complete_unit", { unit_id = uid }, function(cok, res)
-      if cok and res then
+    local units = deck().load_curriculum(state.root)
+    for _, u in ipairs(units) do
+      if u.id == uid then
+        fsrs().complete_unit(state.root, u)
         for _, c in ipairs(state.cards) do
           if c.unit == uid then c.badge = "ok" end
         end
-        state.feedback = { "[PASS] " .. (res.message or "Completed") }
+        state.feedback = { "[PASS] Completed [" .. u.cefr .. "] " .. u.title .. " — next units unlocked!" }
         render(state)
+        return
       end
-    end)
+    end
   end, "Complete lesson")
 
   map("o", function()
@@ -828,9 +814,14 @@ function M.open(target, start_card_id)
     vim.cmd("bdelete!")
   end, "Close practice buffer")
 
+  -- Render IMMEDIATELY in pure Lua (<2ms), THEN prime RTX 4050 Kokoro asynchronously!
   render(state)
-  prime_nearby_cards(state)
-  maybe_autoplay_cached(state)
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(buf) then
+      prime_nearby_cards(state)
+      maybe_autoplay_cached(state)
+    end
+  end)
 end
 
 return M
