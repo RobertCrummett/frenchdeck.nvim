@@ -15,7 +15,7 @@ if ok then
     vim.bo.readonly = true
   end
   if fd.config.auto_study_mode then
-    fd.toggle_study_mode(0, true)
+    fd.toggle_study_mode(0, true, true)
   end
 end
 EOF

@@ -260,12 +260,16 @@ end
 --- Enable or toggle lightweight study mode (Tab / S-Tab card flipping + study keymaps) on the current buffer.
 ---@param bufnr integer|nil
 ---@param enable boolean|nil
-function M.toggle_study_mode(bufnr, enable)
+---@param silent boolean|nil
+function M.toggle_study_mode(bufnr, enable, silent)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local active = vim.b[bufnr].frenchdeck_study == true
   local target = enable
   if target == nil then
     target = not active
+  end
+  if active == target then
+    return
   end
   vim.b[bufnr].frenchdeck_study = target
 
@@ -284,12 +288,16 @@ function M.toggle_study_mode(bufnr, enable)
     vim.keymap.set("n", "<leader>fi", function() M.explain_ipa() end, opts("FrenchDeck: plain-English IPA guide"))
     vim.keymap.set("n", "<leader>fn", function() M.open_notes() end, opts("FrenchDeck: open unit sidecar notes"))
     vim.keymap.set("n", "<leader>ft", function() M.launch_tui() end, opts("FrenchDeck: launch interactive TUI"))
-    vim.notify("frenchdeck: study mode ON (<Tab>/<S-Tab> flip, <leader>fr speak, :h frenchdeck)", vim.log.levels.INFO)
+    if not silent then
+      vim.notify("frenchdeck: study mode ON (<Tab>/<S-Tab> flip, <leader>fr speak, :h frenchdeck)", vim.log.levels.INFO)
+    end
   else
     for _, lhs in ipairs({ "<Tab>", "<S-Tab>", "]]", "[[", "<leader>fr", "<leader>fs", "<leader>fw", "<leader>fi", "<leader>fn", "<leader>ft" }) do
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
     end
-    vim.notify("frenchdeck: study mode OFF (standard Neovim keys restored)", vim.log.levels.INFO)
+    if not silent then
+      vim.notify("frenchdeck: study mode OFF (standard Neovim keys restored)", vim.log.levels.INFO)
+    end
   end
 end
 
