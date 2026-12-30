@@ -1,0 +1,247 @@
+*frenchdeck.txt*   Lightweight Neovim controls for French YAML study decks
+
+==============================================================================
+CONTENTS                                                 *frenchdeck-contents*
+
+    1. Introduction .................................. |frenchdeck-intro|
+    2. Quick Start ................................... |frenchdeck-quickstart|
+    3. Installation & Configuration .................. |frenchdeck-install|
+    4. Keymaps (Study Mode) .......................... |frenchdeck-mappings|
+    5. Commands ...................................... |frenchdeck-commands|
+    6. Deck YAML Format .............................. |frenchdeck-format|
+    7. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
+    8. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
+    9. Troubleshooting ............................... |frenchdeck-troubleshoot|
+
+==============================================================================
+1. INTRODUCTION                                             *frenchdeck-intro*
+                                                                 *frenchdeck*
+
+`frenchdeck.nvim` is a small, self-contained Neovim plugin for studying
+offline-first, read-only French YAML decks (`decks/<level>/*.yaml`).
+
+Design philosophy:
+  - No specialized Neovim environment: open any deck file in your normal
+    Neovim and start reading and tabbing through cards immediately.
+  - Colorscheme-native highlighting: links strictly to standard Neovim
+    highlight groups (`String`, `Special`, `Title`, `Comment`, etc.) so
+    decks look crisp in any light or dark theme.
+  - Offline-first: audio playback (local Kokoro TTS cache), word lookup
+    (local Wiktionary SQLite), and plain-English IPA explanations all run
+    locally with zero internet required.
+  - Read-only safety: decks open read-only by default while personal and
+    LLM notes live in separate sidecar Markdown files (`data/notes/`).
+
+==============================================================================
+2. QUICK START                                         *frenchdeck-quickstart*
+
+1. Open any French YAML deck in Neovim: >
+       nvim decks/a1/02_everyday_contractions.yaml
+<
+2. Study mode starts automatically (toggle anytime with |:FrenchStudy|):
+   - Press `<Tab>` / `<S-Tab>` (or `]]` / `[[`) to flip to the next or
+     previous card cleanly, centered in your window.
+   - Press `<leader>fr` to hear the current French phrase at normal speed
+     (`1.0x`), or `<leader>fs` for slow articulation (`0.72x`).
+   - Press `<leader>fi` if you don't recognize an IPA symbol — opens a
+     plain American-English pronunciation guide (`q` to close).
+   - Place the cursor on any French word and press `<leader>fw` for an
+     instant offline Wiktionary lookup (`q` to close).
+   - Press `<leader>fn` to jot notes in the unit's sidecar Markdown file.
+   - Press `<leader>ft` to launch the interactive spaced-repetition drill
+     runner (FSRS typing, cloze, listening, speaking/IPA) in a split pane.
+
+==============================================================================
+3. INSTALLATION & CONFIGURATION                          *frenchdeck-install*
+                                                          *frenchdeck-config*
+
+Neovim 0.12+ built-in `vim.pack`: >lua
+    vim.pack.add({
+        "https://github.com/RobertCrummett/frenchdeck.nvim",
+    })
+<
+
+lazy.nvim: >lua
+    { "RobertCrummett/frenchdeck.nvim" }
+<
+
+Optional configuration via `require("frenchdeck").setup({...})`: >lua
+    require("frenchdeck").setup({
+        python = nil,          -- auto-detects <repo>/.venv/Scripts/python.exe
+        repo_root = nil,       -- auto-detects upward folder containing learn/
+        readonly = true,       -- protect read-only decks from accidental edits
+        auto_study_mode = true -- enable Tab/S-Tab & study keys automatically
+    })
+<
+
+No `setup()` call is required; all defaults work out of the box.
+
+==============================================================================
+4. KEYMAPS (STUDY MODE)                                 *frenchdeck-mappings*
+
+Active on `frenchdeck` buffers while study mode is ON (toggle with
+|:FrenchStudy| to restore standard Neovim mappings at any time):
+
+    Key           Mode  Action ~
+    `<Tab>`         n   Jump to next card (`- id:`) and center (`zz`)
+    `<S-Tab>`       n   Jump to previous card (`- id:`) and center (`zz`)
+    `]]`            n   Jump to next card (`- id:`)
+    `[[`            n   Jump to previous card (`- id:`)
+    `<leader>fr`    n   Speak current French line or card (`1.0x`)
+    `<leader>fs`    n   Speak current French line or card slowly (`0.72x`)
+    `<leader>fi`    n   Explain card IPA in plain American English
+    `<leader>fw`    n   Offline Wiktionary lookup for word under cursor
+    `<leader>fn`    n   Open unit sidecar notes (`data/notes/<unit>.md`)
+    `<leader>ft`    n   Launch interactive FSRS TUI for the current unit
+
+Inside any popup split (`<leader>fw` or `<leader>fi`), press `q` or `<Esc>`
+to dismiss and return straight to your deck.
+
+==============================================================================
+5. COMMANDS                                             *frenchdeck-commands*
+
+*:FrenchStudy*
+    Toggle lightweight language-learning mode on the current buffer (enables
+    or removes `<Tab>`, `<S-Tab>`, `]]`, `[[`, and `<leader>f*` mappings).
+
+*:FrenchDeckNext*
+    Jump forward to the next `- id:` card boundary and center the window.
+
+*:FrenchDeckPrev*
+    Jump backward to the previous `- id:` card boundary and center.
+
+*:FrenchDeckSpeak*
+    Speak the French phrase on the current line (`fr_written` / `fr_spoken`)
+    or, if the cursor is elsewhere in the card, the card's French phrase at
+    normal speed (`1.0x`). Runs asynchronously via `python -m learn --speak`.
+
+*:FrenchDeckSpeakSlow*
+    Same as |:FrenchDeckSpeak|, at slow learner speed (`0.72x`).
+
+*:FrenchDeckLookup* [word]
+    Offline-first French Wiktionary lookup. Uses [word] if given, otherwise
+    the word under the cursor (`<cword>`). Automatically strips elisions
+    (`l'œil` -> `œil`) and follows conjugated forms (`susse` -> `savoir`).
+
+*:FrenchDeckIPA*
+    Translate the scientific IPA notation on the current line or card into
+    plain American-English sound analogies (offline).
+
+*:FrenchDeckNotes*
+    Open the unit's sidecar Markdown notes file (`data/notes/<unit>.md`) in a
+    bottom split without modifying the read-only YAML deck.
+
+*:FrenchDeckTUI*
+    Launch the interactive FSRS drill TUI (`python -m learn --unit <unit>`)
+    in a WezTerm right split (when inside WezTerm) or a Neovim terminal split.
+
+==============================================================================
+6. DECK YAML FORMAT                                       *frenchdeck-format*
+
+Files matching `decks/<level>/*.yaml` automatically receive
+`filetype=frenchdeck`. Each card is a YAML list entry: >yaml
+
+    - id: a1-conv-001
+      unit: a1.everyday_contractions
+      cefr: A1
+      type: phrase          # vocab | phrase | cloze | excerpt | dialogue
+      en: "I don't know."
+      fr_written: "Je ne sais pas."
+      fr_spoken: "Chais pas."
+      ipa_written: "ʒə nə sɛ pa"
+      ipa_spoken: "ʃɛ pa"
+      cloze_answer: "sais"
+      notes: "Usage pattern & pronunciation tip."
+      source:
+        kind: conversation  # conversation | literature | philosophy | play
+                            # | speech | military | politics | economics
+                            # | mathematics | science | religion
+        title: "Everyday Spoken French"
+        author: null
+        year: null
+<
+
+==============================================================================
+7. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
+
+Every syntax group uses `hi def link` to a built-in Neovim group, so it
+adapts seamlessly to your active colorscheme:
+
+    Syntax Group        Linked Default  Represents ~
+    `fdCardMarker`      `Title`         `- id:` card divider
+    `fdCardId`          `Identifier`    Unique card ID
+    `fdEnKey`           `Keyword`       `en:` key
+    `fdEnVal`           `Normal`        English translation
+    `fdFrWrittenKey`    `Type`          `fr_written:` key
+    `fdFrWrittenVal`    `String`        Standard written French
+    `fdFrSpokenKey`     `PreProc`       `fr_spoken:` key
+    `fdFrSpokenVal`     `Special`       Colloquial spoken French
+    `fdIpaVal`          `Number`        IPA phonetic transcription
+    `fdClozeVal`        `Underlined`    Cloze target word
+    `fdNoteVal`         `Comment`       Usage & grammar notes
+    `fdSourceVal`       `Function`      Author / title / cultural source
+
+To customize any group in your `init.lua`, e.g.: >lua
+    vim.api.nvim_set_hl(0, "fdFrSpokenVal", { link = "DiagnosticWarn" })
+<
+
+==============================================================================
+8. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                   *frenchdeck-ipa*
+                                                   *frenchdeck-pronunciation*
+
+Use `:help frenchdeck-ipa` (or press `<leader>fi` on any card) whenever you
+see an unfamiliar phonetic symbol.
+
+VOWELS ~
+    `/a/`   Bright, crisp "a" — closer to American English "cat"/"can"
+            (without nasal twang) than "father".
+    `/ɑ/`   Deeper "ah" — like "a" in American English "father".
+    `/e/`   Pure tense "ay" — like "a" in "day", without sliding to "ee".
+    `/ɛ/`   Open "eh" — like "e" in "bet" or "red".
+    `/i/`   Bright "ee" — like "ee" in "see".
+    `/o/`   Pure tight "oh" — like "o" in "go", without a "w" glide.
+    `/ɔ/`   Open "aw/uh" — like "o" in "more" or "cloth".
+    `/u/`   Tight "oo" — like "oo" in "food".
+    `/y/`   French "u" — say "ee" ("see") while pursing lips tightly for
+            "oo" ("too"). (Crucial contrast: "tu" /ty/ vs "tout" /tu/.)
+    `/ø/`   Closed "eu" (peu, deux) — say "ay" ("day") with rounded lips.
+    `/œ/`   Open "eu/œ" (cœur, peur) — say "eh" ("bet") with rounded lips.
+    `/ə/`   Relaxed "uh" ("about") — frequently dropped in fast speech.
+
+NASAL VOWELS (air flows through nose; NEVER close tongue for "n"/"m") ~
+    `/ɔ̃/`   "on/om" (bon, donc) — rounded "oh/aw" through the nose.
+    `/ɑ̃/`   "an/en/am/em" (dans, temps) — open "ah" through the nose.
+    `/ɛ̃/`   "in/ain/ein/un" (pain, bien) — like vowel in American English
+            "can"/"man" routed through the nose without closing to "n".
+    `/œ̃/`   Rounded nasal "un" (merges with `/ɛ̃/` for most modern speakers).
+
+CONSONANTS & GLIDES ~
+    `/ʁ/`   French "r" — soft friction in the back of the throat (gentle
+            gargle); never curl your tongue tip like American English "r".
+    `/ʒ/`   Soft "zh" — like the "s" in American English "measure".
+    `/ʃ/`   "sh" — like "sh" in "shoe".
+    `/ɲ/`   "gn" (montagne, ignorance) — like "ny" in "canyon".
+    `/ɥ/`   Fast "u" glide (suis, nuit) — tight French `/y/` sliding fast
+            into the next vowel.
+    `/‿/`   Liaison — link the normally silent consonant smoothly into the
+            following vowel (e.g., "les yeux" -> "lay-zyø").
+
+==============================================================================
+9. TROUBLESHOOTING                                   *frenchdeck-troubleshoot*
+
+Audio says VRAM conflict with Skydive daemon ~
+    If the background voice daemon (`.\voice.ps1 start`) is holding the GPU,
+    cached WAV files in `data/tts_cache/` still play instantly; stop the
+    daemon (`.\voice.ps1 stop`) before synthesizing brand-new uncached cards.
+
+Repo root not detected ~
+    `frenchdeck.nvim` walks upward from the open deck file looking for a
+    sibling `learn/` directory. If your decks live elsewhere, configure
+    `repo_root` via `require("frenchdeck").setup({ repo_root = "..." })`.
+
+Updating help tags manually ~
+    `vim.pack` generates help tags automatically. If installing manually,
+    run `:helptags ALL`.
+
+==============================================================================
+vim:tw=78:ts=8:noet:ft=help:norl:
