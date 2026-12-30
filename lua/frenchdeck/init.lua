@@ -11,6 +11,7 @@ M.config = {
   auto_study_mode = true,
   show_badges = true,
   audio_first = true,
+  latex_accents = true,
 }
 
 function M.setup(opts)
@@ -189,6 +190,11 @@ function M.show_stats()
   show_scratch("French Progress Stats", require("frenchdeck.fsrs").stats_lines(root))
 end
 
+function M.toggle_accents(bufnr)
+  local active = require("frenchdeck.latex_input").toggle(bufnr or 0)
+  vim.notify("frenchdeck: LaTeX French accents " .. (active and "ON (\\cc -> ç, \\'e -> é, \\oe -> œ)" or "OFF"), vim.log.levels.INFO)
+end
+
 --- Pure-Lua editable struggle history opener.
 function M.open_struggles()
   local root = M.find_repo_root(0)
@@ -199,6 +205,7 @@ function M.open_struggles()
     fsrs.save_struggles(root, { phonemes = {}, items = {} })
   end
   vim.cmd("botright 14split " .. vim.fn.fnameescape(path))
+  require("frenchdeck.latex_input").attach(0)
 end
 
 function M.log_struggle_note()
@@ -223,6 +230,7 @@ function M.open_notes()
   local unit_id = fields.unit or vim.fn.expand("%:t:r")
   vim.fn.mkdir(root .. "/data/notes", "p")
   vim.cmd("botright 10split " .. vim.fn.fnameescape(root .. "/data/notes/" .. unit_id .. ".md"))
+  require("frenchdeck.latex_input").attach(0)
 end
 
 --- Pure-Lua IPA explainer (<0.1ms!).
@@ -377,6 +385,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
     vim.keymap.set("n", "<leader>fx", function() M.log_card(false) end, opts("FrenchDeck: log Again"))
     vim.keymap.set("n", "<leader>fc", function() M.complete_deck() end, opts("FrenchDeck: complete deck"))
     vim.keymap.set("n", "<leader>fu", function() M.undo_last() end, opts("FrenchDeck: undo review"))
+    require("frenchdeck.latex_input").attach(bufnr)
     M.refresh_badges(bufnr)
     if not silent then vim.notify("frenchdeck: study mode ON", vim.log.levels.INFO) end
   else
@@ -387,6 +396,7 @@ function M.toggle_study_mode(bufnr, enable, silent)
     }) do
       pcall(vim.keymap.del, "n", lhs, { buffer = bufnr })
     end
+    require("frenchdeck.latex_input").detach(bufnr)
     vim.api.nvim_buf_clear_namespace(bufnr, NS, 0, -1)
     if not silent then vim.notify("frenchdeck: study mode OFF", vim.log.levels.INFO) end
   end

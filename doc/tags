@@ -1,3 +1,4 @@
+:FrenchAccents	frenchdeck.txt	/*:FrenchAccents*
 :FrenchAudioPack	frenchdeck.txt	/*:FrenchAudioPack*
 :FrenchCoach	frenchdeck.txt	/*:FrenchCoach*
 :FrenchDaily	frenchdeck.txt	/*:FrenchDaily*
@@ -27,6 +28,7 @@
 :FrenchUnits	frenchdeck.txt	/*:FrenchUnits*
 :FrenchUnitsRaw	frenchdeck.txt	/*:FrenchUnitsRaw*
 frenchdeck	frenchdeck.txt	/*frenchdeck*
+frenchdeck-accents	frenchdeck.txt	/*frenchdeck-accents*
 frenchdeck-commands	frenchdeck.txt	/*frenchdeck-commands*
 frenchdeck-config	frenchdeck.txt	/*frenchdeck-config*
 frenchdeck-contents	frenchdeck.txt	/*frenchdeck-contents*

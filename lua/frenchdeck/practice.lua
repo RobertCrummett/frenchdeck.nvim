@@ -277,6 +277,7 @@ render = function(state)
     table.insert(lines, "  [v] Speak+IPA   [S] Shadow   [A] A/B Replay   [p] Produce   [N] Novel")
     table.insert(lines, "  [i] IPA Guide   [w] Lookup   [g] Coach   [y/x] Pass/Again   [u] Undo")
     table.insert(lines, "  [Tab/S-Tab] Next/Prev   [C] Complete Deck   [o] Raw YAML   [q] Quit")
+    table.insert(lines, "  LaTeX Accents: \\'e=é  \\`a=à  \\^e=ê  \\\"e=ë  \\cc=ç  \\oe=œ  (<C-^> toggle)")
   end
   table.insert(lines, "")
 
@@ -575,6 +576,7 @@ function M.open(target, start_card_id)
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = "frenchcard"
   pcall(vim.api.nvim_buf_set_name, buf, "FrenchPractice://" .. data.unit_id)
+  require("frenchdeck.latex_input").attach(buf)
 
   vim.wo.wrap = true
   vim.wo.linebreak = true

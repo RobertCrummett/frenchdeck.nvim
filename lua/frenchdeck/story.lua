@@ -161,6 +161,7 @@ function M.open(target, fresh)
   vim.wo.relativenumber = false
   vim.wo.signcolumn = "no"
   vim.wo.colorcolumn = ""
+  require("frenchdeck.latex_input").attach(buf)
 
   local state = {
     buf = buf,

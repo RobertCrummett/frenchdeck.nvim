@@ -13,7 +13,8 @@ CONTENTS                                                 *frenchdeck-contents*
     8. Deck YAML Format .............................. |frenchdeck-format|
     9. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
    10. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
-   11. Troubleshooting ............................... |frenchdeck-troubleshoot|
+   11. LaTeX-Style French Accents (lmap) ............. |frenchdeck-accents|
+   12. Troubleshooting ............................... |frenchdeck-troubleshoot|
 
 ==============================================================================
 1. INTRODUCTION                                             *frenchdeck-intro*
@@ -264,6 +265,12 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
 *:FrenchStudy*
     Toggle study mode (keymaps + inline progress badges) on the current deck.
 
+*:FrenchAccents*
+    Toggle buffer-local LaTeX-style French accent `lmap` mappings on the
+    current buffer (e.g. `\'e` -> `é`, `\cc` -> `ç`, `\oe` -> `œ`). Enabled
+    automatically in |:FrenchPractice|, |:FrenchStory|, notes, struggles, and
+    deck buffers; press `<C-^>` anytime while typing to toggle on/off.
+
 *:FrenchCoach* [question]
     Ask Muse Glimmer 30B for plain American-English pronunciation or usage
     coaching on the current card (automatically saves the tip to sidecar
@@ -415,13 +422,42 @@ CONSONANTS & GLIDES ~
             following vowel (e.g., "les yeux" -> "lay-zyø").
 
 ==============================================================================
-11. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
+11. LATEX-STYLE FRENCH ACCENTS (LMAP)                    *frenchdeck-accents*
+
+`frenchdeck.nvim` installs conflict-free, buffer-local Neovim language
+mappings (`:h lmap`, `iminsert=1`) automatically on |:FrenchPractice|,
+|:FrenchStory|, deck, sidecar note, and struggle buffers. Every sequence
+expands immediately mid-word in both Insert mode and typing prompts, without
+affecting your code buffers. Press `<C-^>` while typing (or run
+|:FrenchAccents|) to toggle on/off anytime.
+
+    Category        Sequences                         Output ~
+    Acute           `\'e` `\'E`                       `é` `É`
+    Grave           `` \`a `` `` \`e `` `` \`u `` (+caps)  `à` `è` `ù` `À` `È` `Ù`
+    Circumflex      `\^a` `\^e` `\^i` `\^o` `\^u` (+caps)  `â` `ê` `î` `ô` `û`
+    Diaeresis       `\"e` `\"i` `\"u` `\"y` (+caps)   `ë` `ï` `ü` `ÿ`
+    Cedilla         `\cc` `\,c` `\c{c}` (+caps)       `ç` `Ç`
+    Ligatures       `\oe` `\OE` `\ae` `\AE`           `œ` `Œ` `æ` `Æ`
+    Guillemets      `\<<` `\>>`                       `«` `»`
+    Literal `\`     `\\`                              `\`
+
+Examples:
+    `Comment \cca va ?`  ->  `Comment ça va ?`
+    `caf\'e`             ->  `café`
+    `c\oeur`             ->  `cœur`
+    `tr\`es bien`        ->  `très bien`
+    `\^etre`             ->  `être`
+    `No\"el`             ->  `Noël`
+
+Disable by default via `require("frenchdeck").setup({ latex_accents = false })`.
+
+==============================================================================
+12. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
 
 Audio says VRAM conflict with Skydive daemon ~
-    If the background voice daemon (`.\voice.ps1 start`) is holding the GPU,
-    cached WAV files in `data/tts_cache/` still play instantly; stop the
-    daemon (`.\voice.ps1 stop`) before synthesizing uncached cards or using
-    `<leader>fv`.
+    Restart Skydive once (`.\voice.ps1 stop; .\voice.ps1 start`) so it opens
+    the localhost shared GPU audio server (`127.0.0.1:8765`), allowing
+    Skydive and Neovim to share the RTX 4050 models simultaneously.
 
 Repo root not detected ~
     `frenchdeck.nvim` walks upward from the open deck (or cwd) looking for a

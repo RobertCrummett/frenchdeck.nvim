@@ -12,6 +12,10 @@ vim.api.nvim_create_user_command("FrenchStudy", function()
   fd().toggle_study_mode(0)
 end, { desc = "Toggle frenchdeck study mode on the current buffer" })
 
+vim.api.nvim_create_user_command("FrenchAccents", function()
+  fd().toggle_accents(0)
+end, { desc = "Toggle buffer-local LaTeX French accent lmap (\\'e -> é, \\cc -> ç, \\oe -> œ)" })
+
 vim.api.nvim_create_user_command("FrenchPractice", function(opts)
   local target = opts.args ~= "" and opts.args or nil
   fd().practice(target)
