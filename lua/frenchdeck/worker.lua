@@ -52,6 +52,7 @@ end
 ---@param root string
 ---@return boolean
 function M.ensure(root)
+  root = vim.fs.normalize(root)
   if _job_id and _job_root == root and vim.fn.jobwait({ _job_id }, 0)[1] == -1 then
     return true
   end

@@ -27,19 +27,18 @@ end
 ---@return string|nil
 function M.find_repo_root(bufnr)
   if M.config.repo_root and vim.uv.fs_stat(M.config.repo_root) then
-    return M.config.repo_root
+    return vim.fs.normalize(M.config.repo_root)
   end
   bufnr = bufnr or 0
   local file = vim.api.nvim_buf_get_name(bufnr)
-  local start = (file ~= "" and vim.fs.dirname(file)) or vim.fn.getcwd()
+  local start = (file ~= "" and not file:match("^[A-Za-z]+://") and vim.fs.dirname(file)) or vim.fn.getcwd()
   local found = vim.fs.find("learn", { path = start, upward = true, type = "directory" })[1]
   if found then
-    return vim.fs.dirname(found)
+    return vim.fs.normalize(vim.fs.dirname(found))
   end
-  -- Fallback to cwd in case :FrenchUnits is invoked from an empty buffer in the repo
   local cwd_found = vim.fs.find("learn", { path = vim.fn.getcwd(), upward = true, type = "directory" })[1]
   if cwd_found then
-    return vim.fs.dirname(cwd_found)
+    return vim.fs.normalize(vim.fs.dirname(cwd_found))
   end
   return nil
 end
