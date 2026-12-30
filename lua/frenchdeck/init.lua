@@ -152,7 +152,9 @@ function M.refresh_badges(bufnr)
   if not M.config.show_badges then
     return
   end
-  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not bufnr or bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
   if not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
@@ -164,11 +166,9 @@ function M.refresh_badges(bufnr)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local unit_ids = {}
   local id_lines = {}
-  local cur_cid = nil
   for idx, line in ipairs(lines) do
     local cid = line:match("^%-%s+id:%s*([^%s#]+)")
     if cid then
-      cur_cid = cid
       id_lines[cid] = idx - 1
     else
       local u = line:match("^%s*unit:%s*([^%s#]+)")
@@ -186,15 +186,15 @@ function M.refresh_badges(bufnr)
   for _, unit_id in ipairs(uniq_units) do
     local cmd = { M.find_python(root), "-m", "learn", "--card-status", unit_id }
     vim.system(cmd, { cwd = root, text = true }, function(res)
-      if (res.code or 1) ~= 0 or not res.stdout or res.stdout == "" then
-        return
-      end
-      local ok, data = pcall(vim.json.decode, res.stdout)
-      if not ok or type(data) ~= "table" or type(data.cards) ~= "table" then
-        return
-      end
       vim.schedule(function()
+        if (res.code or 1) ~= 0 or not res.stdout or res.stdout == "" then
+          return
+        end
         if not vim.api.nvim_buf_is_valid(bufnr) then
+          return
+        end
+        local ok, data = pcall(vim.json.decode, res.stdout)
+        if not ok or type(data) ~= "table" or type(data.cards) ~= "table" then
           return
         end
         for cid, lnum in pairs(id_lines) do
