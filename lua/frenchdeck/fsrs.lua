@@ -318,22 +318,41 @@ function M.load_struggles(root)
     return { phonemes = {}, items = {} }
   end
   local out = { phonemes = {}, items = {} }
-  local sec, cur = nil, nil
+  local sec, cur, list_key = nil, nil, nil
   for _, raw in ipairs(lines) do
     local line = raw:gsub("\r$", "")
     if line:match("^phonemes:") then
-      sec, cur = "phonemes", nil
+      sec, cur, list_key = "phonemes", nil, nil
     elseif line:match("^items:") then
-      sec, cur = "items", nil
-    elseif sec and line:match("^%s+%-%s+[%w_]+:") then
-      local k, v = line:match("^%s+%-%s+([%w_]+):%s*(.*)$")
+      sec, cur, list_key = "items", nil, nil
+    elseif sec and line:match("^  %-%s+[%w_]+:") then
+      local k, v = line:match("^  %-%s+([%w_]+):%s*(.*)$")
       v = v:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
       cur = { [k] = tonumber(v) or v }
+      list_key = nil
       table.insert(out[sec], cur)
-    elseif cur and line:match("^%s+[%w_]+:") then
-      local k, v = line:match("^%s+([%w_]+):%s*(.*)$")
-      v = v:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
-      cur[k] = (k == "misses") and (tonumber(v) or 1) or v
+    elseif cur and list_key and line:match("^      %-%s+") then
+      local item_val = line:match("^      %-%s+(.*)$") or ""
+      item_val = item_val:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+      table.insert(cur[list_key], item_val)
+    elseif cur and line:match("^    [%w_]+:") then
+      local k, v = line:match("^    ([%w_]+):%s*(.*)$")
+      if v == "" then
+        cur[k] = {}
+        list_key = k
+      elseif v:match("^%[.*%]$") then
+        local arr = {}
+        for tok in v:sub(2, -2):gmatch("[^,]+") do
+          local clean = vim.trim(tok):gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+          if clean ~= "" then table.insert(arr, clean) end
+        end
+        cur[k] = arr
+        list_key = nil
+      else
+        v = v:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+        cur[k] = (k == "misses") and (tonumber(v) or 1) or v
+        list_key = nil
+      end
     end
   end
   return out
@@ -353,6 +372,12 @@ function M.save_struggles(root, data)
     table.insert(lines, "    misses: " .. tostring(ph.misses or 1))
     table.insert(lines, "    status: " .. tostring(ph.status or "active"))
     table.insert(lines, "    last_seen: " .. yaml_esc(ph.last_seen or os.date("%Y-%m-%d")))
+    if type(ph.examples) == "table" and #ph.examples > 0 then
+      table.insert(lines, "    examples:")
+      for _, ex in ipairs(ph.examples) do
+        table.insert(lines, "      - " .. yaml_esc(ex))
+      end
+    end
     table.insert(lines, "    note: " .. yaml_esc(ph.note or ""))
   end
   table.insert(lines, "items:")
@@ -374,7 +399,7 @@ function M.save_struggles(root, data)
   return struggles_path(root)
 end
 
-function M.record_struggle(root, card, kind, attempt, details, note)
+function M.record_struggle(root, card, kind, attempt, details, note, weak_phonemes)
   local data = M.load_struggles(root)
   local today = os.date("%Y-%m-%d")
   local found = nil
@@ -410,6 +435,48 @@ function M.record_struggle(root, card, kind, attempt, details, note)
       found.note = (found.note and found.note ~= "") and (found.note .. "; " .. note) or note
     end
   end
+
+  if type(weak_phonemes) == "table" and #weak_phonemes > 0 then
+    local prog = M.load_progress(root)
+    local prog_changed = false
+    for _, raw_ph in ipairs(weak_phonemes) do
+      local ph = vim.trim(tostring(raw_ph or ""))
+      if ph ~= "" then
+        prog.weak_phonemes[ph] = (tonumber(prog.weak_phonemes[ph]) or 0) + 1
+        prog_changed = true
+        local p_entry = nil
+        for _, x in ipairs(data.phonemes) do
+          if x.phoneme == ph then p_entry = x; break end
+        end
+        if not p_entry then
+          table.insert(data.phonemes, {
+            phoneme = ph,
+            tip = "",
+            misses = 1,
+            status = "active",
+            last_seen = today,
+            examples = { card.id },
+            note = "",
+          })
+        else
+          p_entry.misses = (tonumber(p_entry.misses) or 0) + 1
+          p_entry.status = "active"
+          p_entry.last_seen = today
+          p_entry.examples = type(p_entry.examples) == "table" and p_entry.examples or {}
+          local has_ex = false
+          for _, ex in ipairs(p_entry.examples) do
+            if ex == card.id then has_ex = true; break end
+          end
+          if not has_ex then
+            table.insert(p_entry.examples, card.id)
+            while #p_entry.examples > 6 do table.remove(p_entry.examples, 1) end
+          end
+        end
+      end
+    end
+    if prog_changed then M.save_progress(root, prog) end
+  end
+
   M.save_struggles(root, data)
 end
 

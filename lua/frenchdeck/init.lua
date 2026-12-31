@@ -296,9 +296,9 @@ function M.coach(question)
   if not root then return end
   local _, _, fields = M.current_card()
   if not fields.id then return end
-  vim.notify("Asking Glimmer coach...", vim.log.levels.INFO)
+  vim.notify("Asking AI coach...", vim.log.levels.INFO)
   require("frenchdeck.worker").call(root, "coach", { card_id = fields.id, question = question or "" }, function(ok, res, err)
-    show_scratch("Coach: " .. fields.id, (ok and res and res.lines) or { tostring(err or "Glimmer offline") })
+    show_scratch("Coach: " .. fields.id, (ok and res and res.lines) or { tostring(err or "AI coach offline") })
   end)
 end
 

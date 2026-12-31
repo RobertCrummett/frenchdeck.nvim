@@ -352,11 +352,11 @@ local function do_type_drill(state, novel)
   if state.busy or state.prompt_open then return end
   local card = state.cards[state.idx]
   if novel then
-    set_activity(state, "Asking Glimmer for novel sentence...", true)
+    set_activity(state, "Generating novel sentence...", true)
     worker().call(state.root, "drill_prompt_novel", { card_id = card.id }, function(ok, info, err)
       set_activity(state, "", false)
       if not ok or type(info) ~= "table" then
-        state.feedback = { "[RETRY] " .. tostring(err or "Glimmer offline") }
+        state.feedback = { "[RETRY] " .. tostring(err or "AI coach offline") }
         render(state)
         return
       end
@@ -434,24 +434,30 @@ local function do_speak_or_shadow(state, shadow)
   local card = state.cards[state.idx]
   local method = shadow and "shadow" or "drill_speak"
   set_activity(state, shadow and "Starting shadow..." or "Loading mic & IPA...", true)
-  worker().call(state.root, method, { card_id = card.id, register = state.register }, function(ok, res, err)
+  worker().call(state.root, method, { card_id = card.id, register = state.register, stateless = true }, function(ok, res, err)
     set_activity(state, "", false)
     if not ok or type(res) ~= "table" then
       state.feedback = { "[RETRY] " .. tostring(err or "Speech check failed") }
     else
       local passed = res.passed == true
-      local rating = passed and fsrs().RATING_GOOD or fsrs().RATING_AGAIN
-      local _, badge = fsrs().record_review(state.root, card.id, rating, "nvim_" .. method, passed and 0.9 or 0.5)
-      if not passed then
-        fsrs().record_struggle(state.root, card, method, "", table.concat(res.lines or {}, " | "))
-      else
+      local score = tonumber(res.score) or (passed and 0.9 or 0.5)
+      local rating = tonumber(res.rating) or fsrs().score_to_rating(score, passed)
+      local st, badge = fsrs().record_review(state.root, card.id, rating, "nvim_" .. method, score)
+      local weak = type(res.weak_phonemes) == "table" and res.weak_phonemes or {}
+      if not passed or score < 0.88 or #weak > 0 then
+        local issues = type(res.phoneme_issues) == "table" and res.phoneme_issues or {}
+        local det = table.concat(vim.list_extend({ tostring(res.feedback or "") }, issues), " | ")
+        fsrs().record_struggle(state.root, card, shadow and "shadowing" or "speaking", tostring(res.transcript or ""), det, "", weak)
+      elseif score >= 0.90 then
         fsrs().resolve_struggle(state.root, card.id)
       end
+      local lines = vim.deepcopy(res.lines or {})
+      table.insert(lines, string.format("FSRS:         auto-logged %s -> next in %s", fsrs().rating_name(rating), fsrs().format_interval(st.due_ts)))
       state.revealed = true
       state.did_speak = true
       state.passed_this_card = passed
       card.badge = badge
-      state.feedback = res.lines or {}
+      state.feedback = lines
     end
     render(state)
   end)
@@ -469,17 +475,26 @@ local function do_produce(state)
       return
     end
     fsrs().append_note(state.root, card.unit, card.id, "you (output)", sentence)
-    -- Try Glimmer asynchronously if available; fall back cleanly to pure-Lua evaluation
+    -- Evaluate via active LLM provider asynchronously if available; fall back cleanly to pure-Lua evaluation
     set_activity(state, "Evaluating your sentence...", true)
-    worker().call(state.root, "produce", { card_id = card.id, answer = sentence }, function(ok, res)
+    worker().call(state.root, "produce", { card_id = card.id, answer = sentence, stateless = true }, function(ok, res)
       set_activity(state, "", false)
       if ok and type(res) == "table" and res.lines then
         local passed = res.passed == true
-        local _, badge = fsrs().record_review(state.root, card.id, passed and fsrs().RATING_GOOD or fsrs().RATING_AGAIN, "nvim_produce", passed and 0.9 or 0.5)
+        local score = tonumber(res.score) or (passed and 0.9 or 0.5)
+        local rating = tonumber(res.rating) or fsrs().score_to_rating(score, passed)
+        local st, badge = fsrs().record_review(state.root, card.id, rating, "nvim_produce", score)
+        if not passed then
+          fsrs().record_struggle(state.root, card, "pushed_output", sentence, tostring(res.feedback or ""))
+        elseif score >= 0.90 then
+          fsrs().resolve_struggle(state.root, card.id)
+        end
+        local lines = vim.deepcopy(res.lines)
+        table.insert(lines, string.format("FSRS: auto-logged %s -> next in %s", fsrs().rating_name(rating), fsrs().format_interval(st.due_ts)))
         state.revealed = true
         state.passed_this_card = passed
         card.badge = badge
-        state.feedback = res.lines
+        state.feedback = lines
       else
         local passed, score, fb = grader().offline_evaluate_output(card, sentence)
         local rating = fsrs().score_to_rating(score, passed)
@@ -735,20 +750,20 @@ function M.open(target, start_card_id)
   map("g", function()
     if state.busy or state.prompt_open then return end
     local card = state.cards[state.idx]
-    set_activity(state, "Asking Glimmer coach...", true)
-    worker().call(state.root, "coach", { card_id = card.id, register = state.register }, function(cok, res, cerr)
+    set_activity(state, "Asking AI coach...", true)
+    worker().call(state.root, "coach", { card_id = card.id, register = state.register }, function(cok, res)
       set_activity(state, "", false)
       if cok and res and res.lines then
         state.feedback = res.lines
       else
         state.feedback = vim.list_extend(
-          { "Glimmer offline — plain-English pronunciation guide:" },
+          { "AI coach offline — plain-English pronunciation guide:" },
           card.ipa_guide_written or {}
         )
       end
       render(state)
     end)
-  end, "Ask Glimmer coach")
+  end, "Ask AI coach")
 
   map("y", function()
     if state.prompt_open then return end

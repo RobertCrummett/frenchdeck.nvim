@@ -288,7 +288,7 @@ function M.open(target, fresh)
 
   map("N", function()
     if state.busy or state.prompt_open then return end
-    set_activity(state, "Generating fresh Glimmer story...", true)
+    set_activity(state, "Generating fresh micro-story...", true)
     worker().call(state.root, "story", { target = state.target, fresh = true }, function(sok, st2, serr)
       set_activity(state, "", false)
       if sok and type(st2) == "table" then
@@ -296,13 +296,13 @@ function M.open(target, fresh)
         state.q_idx = 1
         state.q_status = {}
         state.show_en = false
-        state.feedback = st2.generated and { "[PASS] Fresh Glimmer story ready!" } or { "Glimmer offline — showing offline story." }
+        state.feedback = st2.generated and { "[PASS] Fresh micro-story ready!" } or { "AI coach offline — showing prebuilt offline story." }
       else
         state.feedback = { "[RETRY] " .. tostring(serr) }
       end
       render(state)
     end)
-  end, "Fresh Glimmer micro-story")
+  end, "Fresh AI micro-story")
 
   map("?", function()
     state.show_keys = not state.show_keys
