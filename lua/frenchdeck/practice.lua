@@ -107,19 +107,27 @@ local function maybe_autoplay_cached(state)
 end
 
 local function context_footer(state, card)
+  local on_last = state.idx >= #state.cards
   if state.busy then
-    return "  Working...  [Esc] Cancel audio   [q] Quit"
+    return "  Working...  [Esc] Cancel audio   [m] Course Map   [q] Quit"
   end
   if state.did_speak then
-    return "  [A] Native vs You   [v] Retry Speak   [Enter] Next   [?] More"
+    local nxt_lbl = on_last and "[Enter] Finish -> Map" or "[Enter] Next"
+    return "  [A] Native vs You   [v] Retry Speak   " .. nxt_lbl .. "   [m] Map   [?] More"
   end
-  if state.passed_this_card or state.revealed then
-    return "  [Enter] Next   [r/s] Audio   [v] Speak   [?] More"
+  if state.passed_this_card then
+    if on_last then
+      return "  [Enter] Finish Lesson -> Course Map   [r/s] Audio   [v] Speak   [?] More"
+    end
+    return "  [Enter] Next   [r/s] Audio   [v] Speak   [m] Map   [?] More"
+  end
+  if state.revealed then
+    return "  [Enter] Practice   [r/s] Audio   [v] Speak   [m] Map   [?] More"
   end
   if card.minimal_pair then
-    return "  [Enter] Hear & Pick (A/B)   [Space] Reveal   [Tab] Next   [?] More"
+    return "  [Enter] Hear & Pick (A/B)   [Space] Reveal   [m] Map   [?] More"
   end
-  return "  [Enter] Answer   [H] Hint   [r] Listen   [Space] Reveal   [?] More"
+  return "  [Enter] Answer   [H] Hint   [r] Listen   [m] Map   [?] More"
 end
 
 render = function(state)
@@ -157,10 +165,15 @@ render = function(state)
   table.insert(lines, rule)
   table.insert(lines, "")
 
+  local target_lbl = (state.course and state.course.target_label) or "French"
+  local on_last = state.idx >= #state.cards
+
   if card.minimal_pair then
     local mp = card.minimal_pair
     if state.passed_this_card then
-      table.insert(lines, "  TASK: Nice ear! Press <Enter> for the next card.")
+      table.insert(lines, on_last
+        and "  TASK: Lesson complete! Press <Enter> to view your Course Map & next lesson."
+        or "  TASK: Nice ear! Press <Enter> for the next card.")
     else
       table.insert(lines, "  TASK: Ear Training — press <Enter> to hear a clip, then pick (A) or (B)")
     end
@@ -173,7 +186,7 @@ render = function(state)
     table.insert(lines, string.format("      (B) %s  —  %s", mp.b_fr, mp.b_en))
     table.insert(lines, "")
     if state.revealed then
-      table.insert(lines, "  French:   " .. fr_main)
+      table.insert(lines, string.format("  %-9s %s", target_lbl .. ":", fr_main))
       if ipa_main and ipa_main ~= "" then
         table.insert(lines, "  IPA:      /" .. ipa_main .. "/")
       end
@@ -181,11 +194,13 @@ render = function(state)
   else
     local is_cloze = card.masked ~= "" and card.cloze_answer
     if state.passed_this_card then
-      table.insert(lines, "  TASK: Done! Press <Enter> for the next card.")
+      table.insert(lines, on_last
+        and "  TASK: Lesson complete! Press <Enter> to view your Course Map & next lesson."
+        or "  TASK: Done! Press <Enter> for the next card.")
     elseif is_cloze then
       table.insert(lines, "  TASK: Fill in the blank")
     else
-      table.insert(lines, "  TASK: Translate into French")
+      table.insert(lines, "  TASK: Translate into " .. target_lbl)
     end
     table.insert(lines, "")
 
@@ -273,10 +288,10 @@ render = function(state)
   table.insert(lines, rule)
   table.insert(lines, context_footer(state, card))
   if state.show_keys then
-    table.insert(lines, "  [r/s/R] Audio 1x/0.72x/HVPT   [a] Audio-First   [c] Written/Spoken")
+    table.insert(lines, "  [m] Course Map   [r/s/R] Audio 1x/0.72x/HVPT   [a] Audio-First   [c] Written/Spoken")
     table.insert(lines, "  [v] Speak+IPA   [S] Shadow   [A] A/B Replay   [p] Produce   [N] Novel")
     table.insert(lines, "  [i] IPA Guide   [w] Lookup   [g] Coach   [y/x] Pass/Again   [u] Undo")
-    table.insert(lines, "  [Tab/S-Tab] Next/Prev   [C] Complete Deck   [o] Raw YAML   [q] Quit")
+    table.insert(lines, "  [Tab/S-Tab] Next/Prev   [C] Complete Lesson -> Map   [o] Raw YAML   [q] Quit")
     table.insert(lines, "  LaTeX Accents: \\'e=é  \\`a=à  \\^e=ê  \\\"e=ë  \\cc=ç  \\oe=œ  (<C-^> toggle)")
   end
   table.insert(lines, "")
@@ -295,6 +310,44 @@ local function reset_card_view(state)
   state.feedback = {}
 end
 
+local function finish_lesson_to_map(state, force_complete)
+  stop_spinner(state)
+  worker().call(state.root, "stop_audio")
+  worker().set_status_listener(nil)
+
+  local map_mod = require("frenchdeck.map")
+  local uid = state.unit_id ~= "daily" and state.unit_id or (state.cards[state.idx] and state.cards[state.idx].unit)
+  local units = deck().load_curriculum(state.root, state.course)
+  local units_by_id = {}
+  for _, u in ipairs(units) do units_by_id[u.id] = u end
+
+  local banner = "[PASS] Finished Daily Session! Pick any lesson below or press <Enter>."
+  local completed_id = nil
+  if uid and units_by_id[uid] and (force_complete or state.unit_id ~= "daily") then
+    local u = units_by_id[uid]
+    if force_complete then
+      fsrs().complete_unit(state.root, u)
+    end
+    local progress = fsrs().load_progress(state.root)
+    local _, _, pct = fsrs().unit_mastery(u, progress)
+    if pct >= 100.0 or force_complete then
+      completed_id = u.id
+      banner = string.format("[PASS] Completed [%s] %s — cursor is on your next lesson! Press <Enter> to start.", u.cefr, u.title)
+    else
+      banner = string.format("[PASS] Finished session for [%s] %s (%0.f%% mastery).", u.cefr, u.title, pct)
+    end
+  end
+
+  local progress = fsrs().load_progress(state.root)
+  local next_uid = map_mod.find_next_unit_id(units, units_by_id, progress, completed_id or uid)
+  map_mod.open({
+    reuse_buf = state.buf,
+    banner = banner,
+    completed_unit_id = completed_id,
+    focus_unit_id = next_uid,
+  })
+end
+
 local function next_card(state, delta)
   if state.prompt_open then return end
   local nxt = state.idx + delta
@@ -303,7 +356,11 @@ local function next_card(state, delta)
     return
   end
   if nxt > #state.cards then
-    vim.notify("frenchdeck: end of lesson! Press [C] to complete or [q] to exit.", vim.log.levels.INFO)
+    if state.passed_this_card then
+      finish_lesson_to_map(state, false)
+    else
+      vim.notify("frenchdeck: last card — pass it or press [C] to complete lesson & open Course Map.", vim.log.levels.INFO)
+    end
     return
   end
   state.idx = nxt
@@ -603,6 +660,7 @@ function M.open(target, start_card_id)
   local state = {
     buf = buf,
     root = root,
+    course = data.course,
     unit_id = data.unit_id,
     cefr = data.cefr,
     title = data.title,
@@ -768,15 +826,14 @@ function M.open(target, start_card_id)
   map("y", function()
     if state.prompt_open then return end
     local card = state.cards[state.idx]
-    local st, badge = fsrs().record_review(state.root, card.id, fsrs().RATING_GOOD, "nvim_pass", 1.0)
+    fsrs().record_review(state.root, card.id, fsrs().RATING_GOOD, "nvim_pass", 1.0)
     fsrs().resolve_struggle(state.root, card.id)
-    card.badge = badge
+    card.badge = "ok"
+    state.passed_this_card = true
     if state.idx < #state.cards then
       next_card(state, 1)
     else
-      state.passed_this_card = true
-      state.feedback = { "[PASS] Logged Got It -> next in " .. fsrs().format_interval(st.due_ts) }
-      render(state)
+      finish_lesson_to_map(state, false)
     end
   end, "Log Got It (Pass) and advance")
 
@@ -798,20 +855,20 @@ function M.open(target, start_card_id)
   end, "Undo last logged card")
 
   map("C", function()
-    local uid = state.unit_id ~= "daily" and state.unit_id or state.cards[state.idx].unit
-    local units = deck().load_curriculum(state.root)
-    for _, u in ipairs(units) do
-      if u.id == uid then
-        fsrs().complete_unit(state.root, u)
-        for _, c in ipairs(state.cards) do
-          if c.unit == uid then c.badge = "ok" end
-        end
-        state.feedback = { "[PASS] Completed [" .. u.cefr .. "] " .. u.title .. " — next units unlocked!" }
-        render(state)
-        return
-      end
-    end
-  end, "Complete lesson")
+    if state.prompt_open then return end
+    finish_lesson_to_map(state, true)
+  end, "Complete lesson and continue on Course Map")
+
+  map("m", function()
+    if state.prompt_open then return end
+    stop_spinner(state)
+    worker().call(state.root, "stop_audio")
+    worker().set_status_listener(nil)
+    require("frenchdeck.map").open({
+      reuse_buf = state.buf,
+      focus_unit_id = state.unit_id ~= "daily" and state.unit_id or nil,
+    })
+  end, "Open Global Course Map")
 
   map("o", function()
     if state.deck_path and state.deck_path ~= "" then

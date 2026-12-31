@@ -14,7 +14,56 @@ end, { desc = "Toggle frenchdeck study mode on the current buffer" })
 
 vim.api.nvim_create_user_command("FrenchAccents", function()
   fd().toggle_accents(0)
-end, { desc = "Toggle buffer-local LaTeX French accent lmap (\\'e -> é, \\cc -> ç, \\oe -> œ)" })
+end, { desc = "Toggle buffer-local LaTeX accent lmap (\\'e -> é, \\cc -> ç, \\oe -> œ)" })
+
+vim.api.nvim_create_user_command("FrenchMap", function()
+  fd().map()
+end, { desc = "Open Global Course Map & Navigation Dashboard" })
+
+vim.api.nvim_create_user_command("FrenchCourse", function(opts)
+  if opts.args ~= "" then
+    fd().switch_course(opts.args)
+  else
+    fd().map()
+  end
+end, { nargs = "?", desc = "Open Global Course Map (or switch course/dialect by ID)" })
+
+-- Language-agnostic framework commands (work across Parisian French, Canadian French, etc.)
+vim.api.nvim_create_user_command("CourseMap", function()
+  fd().map()
+end, { desc = "Open Global Course Map & Navigation Dashboard" })
+
+vim.api.nvim_create_user_command("CourseSwitch", function(opts)
+  fd().switch_course(opts.args ~= "" and opts.args or nil)
+end, { nargs = "?", desc = "Switch active language or dialect course pack" })
+
+vim.api.nvim_create_user_command("CoursePractice", function(opts)
+  fd().practice(opts.args ~= "" and opts.args or nil)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "daily", "a1", "a2", "b1", "b2", "c1", "c2" }
+  end,
+  desc = "Open clean 1-card-at-a-time practice buffer for the active course",
+})
+
+vim.api.nvim_create_user_command("CourseDaily", function()
+  fd().open_daily()
+end, { desc = "Open today's interleaved daily session for the active course" })
+
+vim.api.nvim_create_user_command("CourseStory", function(opts)
+  fd().story(opts.args ~= "" and opts.args or "A1", false)
+end, {
+  nargs = "?",
+  complete = function()
+    return { "a1", "a2", "b1", "b2", "c1" }
+  end,
+  desc = "Open a graded i+1 micro-story for the active course",
+})
+
+vim.api.nvim_create_user_command("CourseStats", function()
+  fd().show_stats()
+end, { desc = "Show streak, XP, and active struggles for the active course" })
 
 vim.api.nvim_create_user_command("FrenchPractice", function(opts)
   local target = opts.args ~= "" and opts.args or nil

@@ -33,6 +33,25 @@ local function parse_inline_list(raw)
   return out
 end
 
+local function normalize_card_fields(c)
+  c.en = c.prompt or c.en
+  c.fr_written = c.target_written or c.target or c.fr_written or c.fr
+  c.fr_spoken = c.target_spoken or c.fr_spoken
+  if c.minimal_pair then
+    local mp = c.minimal_pair
+    mp.a_fr = mp.a_target or mp.a_fr
+    mp.a_en = mp.a_prompt or mp.a_en
+    mp.b_fr = mp.b_target or mp.b_fr
+    mp.b_en = mp.b_prompt or mp.b_en
+  end
+  for _, v in ipairs(c.variants or {}) do
+    v.en = v.prompt or v.en
+    v.fr_written = v.target_written or v.target or v.fr_written or v.fr
+    v.fr_spoken = v.target_spoken or v.fr_spoken
+  end
+  return c
+end
+
 --- Parse a read-only deck YAML file (`decks/<level>/*.yaml`) in pure Lua (<1ms).
 ---@param path string
 ---@param default_unit string|nil
@@ -109,14 +128,19 @@ function M.load_deck(path, default_unit, default_cefr)
     end
   end
 
+  for _, c in ipairs(cards) do
+    normalize_card_fields(c)
+  end
   return cards
 end
 
---- Parse `decks/curriculum.yaml` and load all units in pure Lua.
+--- Parse `curriculum.yaml` for the active course and load all units in pure Lua.
 ---@param root string
+---@param course_spec table|nil
 ---@return table[] units
-function M.load_curriculum(root)
-  local manifest = root .. "/decks/curriculum.yaml"
+function M.load_curriculum(root, course_spec)
+  local spec = course_spec or require("frenchdeck.course").active(root)
+  local manifest = spec.manifest_path or (spec.decks_dir .. "/curriculum.yaml")
   local ok, lines = pcall(vim.fn.readfile, manifest)
   if not ok or type(lines) ~= "table" then
     return {}
@@ -124,34 +148,43 @@ function M.load_curriculum(root)
 
   local units = {}
   local cur = nil
+  local in_units = false
   for _, raw in ipairs(lines) do
     local line = raw:gsub("\r$", "")
     if not line:match("^%s*$") and not line:match("^%s*#") then
-      local uid = line:match("^%s+%-%s+id:%s*(.+)$")
-      if uid then
-        cur = {
-          id = unquote(uid),
-          cefr = "A1",
-          title = "",
-          description = "",
-          deck_file = "",
-          prerequisites = {},
-          cards = {},
-        }
-        table.insert(units, cur)
-      elseif cur then
-        local k, v = line:match("^%s+([%w_]+):%s*(.*)$")
-        if k == "prerequisites" then
-          cur.prerequisites = parse_inline_list(v)
-        elseif k then
-          cur[k] = unquote(v) or ""
+      if line:match("^units:%s*$") then
+        in_units = true
+        cur = nil
+      elseif line:match("^[%w_]+:") then
+        in_units = false
+        cur = nil
+      elseif in_units then
+        local uid = line:match("^%s+%-%s+id:%s*(.+)$")
+        if uid then
+          cur = {
+            id = unquote(uid),
+            cefr = "A1",
+            title = "",
+            description = "",
+            deck_file = "",
+            prerequisites = {},
+            cards = {},
+          }
+          table.insert(units, cur)
+        elseif cur then
+          local k, v = line:match("^%s+([%w_]+):%s*(.*)$")
+          if k == "prerequisites" then
+            cur.prerequisites = parse_inline_list(v)
+          elseif k then
+            cur[k] = unquote(v) or ""
+          end
         end
       end
     end
   end
 
   for _, u in ipairs(units) do
-    u.deck_path = vim.fs.normalize(root .. "/decks/" .. u.deck_file)
+    u.deck_path = vim.fs.normalize(spec.decks_dir .. "/" .. u.deck_file)
     u.cards = M.load_deck(u.deck_path, u.id, u.cefr)
   end
   return units
@@ -183,8 +216,10 @@ function M.select_practice_item(card, reps)
 end
 
 --- Convert a card + FSRS state into the view object consumed by `practice.lua`.
-function M.to_practice_card(card, st, badge)
+function M.to_practice_card(card, st, badge, course_spec)
   local ipa = require("frenchdeck.grader")
+  local lang = course_spec and course_spec.language or "fr"
+  local loc = course_spec and course_spec.locale or "fr-FR"
   local reps = st and st.reps or 0
   local item, is_variant = M.select_practice_item(card, reps)
   local cloze = item.cloze_answer
@@ -216,8 +251,8 @@ function M.to_practice_card(card, st, badge)
     is_variant = is_variant,
     anchor_fr = card.fr_written,
     notes = card.notes or "",
-    ipa_guide_written = ipa.explain_ipa(item.ipa_written or ""),
-    ipa_guide_spoken = ipa.explain_ipa(item.ipa_spoken or item.ipa_written or ""),
+    ipa_guide_written = ipa.explain_ipa(item.ipa_written or "", lang, loc),
+    ipa_guide_spoken = ipa.explain_ipa(item.ipa_spoken or item.ipa_written or "", lang, loc),
     source_kind = (card.source and card.source.kind) or "conversation",
     source_label = table.concat(src_parts, " — "),
     minimal_pair = card.minimal_pair,
@@ -231,9 +266,10 @@ end
 ---@return table|nil session, string|nil err
 function M.build_practice_session(root, target)
   local fsrs = require("frenchdeck.fsrs")
-  local units = M.load_curriculum(root)
+  local spec = require("frenchdeck.course").active(root)
+  local units = M.load_curriculum(root, spec)
   if #units == 0 then
-    return nil, "No decks found under " .. root .. "/decks/curriculum.yaml"
+    return nil, "No decks found under " .. tostring(spec.manifest_path)
   end
 
   local units_by_id, cards_by_id = {}, {}
@@ -345,7 +381,7 @@ function M.build_practice_session(root, target)
     end
 
     unit_id, cefr, title = "daily", "DAILY", "Interleaved Daily Session"
-    deck_path = root .. "/decks/curriculum.yaml"
+    deck_path = spec.manifest_path
   elseif units_by_id[tgt] then
     local u = units_by_id[tgt]
     chosen_cards = u.cards
@@ -376,10 +412,11 @@ function M.build_practice_session(root, target)
   local view_cards = {}
   for _, c in ipairs(chosen_cards) do
     local st = progress.cards[c.id]
-    table.insert(view_cards, M.to_practice_card(c, st, fsrs.badge_for(st)))
+    table.insert(view_cards, M.to_practice_card(c, st, fsrs.badge_for(st), spec))
   end
 
   return {
+    course = spec,
     unit_id = unit_id,
     cefr = cefr,
     title = title,

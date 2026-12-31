@@ -1,6 +1,10 @@
+:CourseMap	frenchdeck.txt	/*:CourseMap*
+:CoursePractice	frenchdeck.txt	/*:CoursePractice*
+:CourseSwitch	frenchdeck.txt	/*:CourseSwitch*
 :FrenchAccents	frenchdeck.txt	/*:FrenchAccents*
 :FrenchAudioPack	frenchdeck.txt	/*:FrenchAudioPack*
 :FrenchCoach	frenchdeck.txt	/*:FrenchCoach*
+:FrenchCourse	frenchdeck.txt	/*:FrenchCourse*
 :FrenchDaily	frenchdeck.txt	/*:FrenchDaily*
 :FrenchDeckAgain	frenchdeck.txt	/*:FrenchDeckAgain*
 :FrenchDeckComplete	frenchdeck.txt	/*:FrenchDeckComplete*
@@ -18,6 +22,7 @@
 :FrenchDeckUndo	frenchdeck.txt	/*:FrenchDeckUndo*
 :FrenchEar	frenchdeck.txt	/*:FrenchEar*
 :FrenchLogStruggle	frenchdeck.txt	/*:FrenchLogStruggle*
+:FrenchMap	frenchdeck.txt	/*:FrenchMap*
 :FrenchPractice	frenchdeck.txt	/*:FrenchPractice*
 :FrenchProduce	frenchdeck.txt	/*:FrenchProduce*
 :FrenchShadow	frenchdeck.txt	/*:FrenchShadow*
@@ -32,12 +37,14 @@ frenchdeck-accents	frenchdeck.txt	/*frenchdeck-accents*
 frenchdeck-commands	frenchdeck.txt	/*frenchdeck-commands*
 frenchdeck-config	frenchdeck.txt	/*frenchdeck-config*
 frenchdeck-contents	frenchdeck.txt	/*frenchdeck-contents*
+frenchdeck-courses	frenchdeck.txt	/*frenchdeck-courses*
 frenchdeck-digraphs	frenchdeck.txt	/*frenchdeck-digraphs*
 frenchdeck-format	frenchdeck.txt	/*frenchdeck-format*
 frenchdeck-highlighting	frenchdeck.txt	/*frenchdeck-highlighting*
 frenchdeck-install	frenchdeck.txt	/*frenchdeck-install*
 frenchdeck-intro	frenchdeck.txt	/*frenchdeck-intro*
 frenchdeck-ipa	frenchdeck.txt	/*frenchdeck-ipa*
+frenchdeck-map	frenchdeck.txt	/*frenchdeck-map*
 frenchdeck-mappings	frenchdeck.txt	/*frenchdeck-mappings*
 frenchdeck-method	frenchdeck.txt	/*frenchdeck-method*
 frenchdeck-practice	frenchdeck.txt	/*frenchdeck-practice*

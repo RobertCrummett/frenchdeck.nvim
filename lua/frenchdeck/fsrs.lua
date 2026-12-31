@@ -114,9 +114,20 @@ function M.schedule(prev, rating, now)
   }
 end
 
---- Portable plain-text JSON progress store (`data/progress.json`).
+--- Resolve active course `data_dir` (defaults to `<root>/data` for primary course & unit tests).
+local function data_dir_for(root)
+  local ok, cmod = pcall(require, "frenchdeck.course")
+  if ok and cmod then
+    local spec = cmod.active(root)
+    if spec and spec.data_dir then
+      return spec.data_dir
+    end
+  end
+  return root .. "/data"
+end
+
 local function progress_path(root)
-  return root .. "/data/progress.json"
+  return data_dir_for(root) .. "/progress.json"
 end
 
 function M.load_progress(root)
@@ -141,7 +152,7 @@ function M.load_progress(root)
 end
 
 function M.save_progress(root, data)
-  vim.fn.mkdir(root .. "/data", "p")
+  vim.fn.mkdir(data_dir_for(root), "p")
   local encoded = vim.json.encode(data)
   vim.fn.writefile({ encoded }, progress_path(root))
 end
@@ -301,7 +312,7 @@ end
 
 --- Portable, human-editable YAML struggle history (`data/struggles.yaml`) in pure Lua.
 local function struggles_path(root)
-  return root .. "/data/struggles.yaml"
+  return data_dir_for(root) .. "/struggles.yaml"
 end
 
 local function yaml_esc(s)
@@ -359,7 +370,7 @@ function M.load_struggles(root)
 end
 
 function M.save_struggles(root, data)
-  vim.fn.mkdir(root .. "/data", "p")
+  vim.fn.mkdir(data_dir_for(root), "p")
   local lines = {
     "# Editable French Struggle History (portable plain-text; edit freely in Neovim or copy to another machine)",
     "# Automated drills append/update entries here while preserving any `note:` you write.",
@@ -497,8 +508,9 @@ function M.resolve_struggle(root, card_id)
 end
 
 function M.append_note(root, unit_id, card_id, author, body)
-  vim.fn.mkdir(root .. "/data/notes", "p")
-  local p = root .. "/data/notes/" .. (unit_id:gsub("[^%w%._%-]+", "_")) .. ".md"
+  local notes_dir = data_dir_for(root) .. "/notes"
+  vim.fn.mkdir(notes_dir, "p")
+  local p = notes_dir .. "/" .. (unit_id:gsub("[^%w%._%-]+", "_")) .. ".md"
   local lines = vim.uv.fs_stat(p) and vim.fn.readfile(p) or { "# Notes: " .. unit_id, "" }
   local entry = string.format("- **%s** (%s): %s", author, os.date("%Y-%m-%d %H:%M"), body)
   local marker = "## [" .. card_id .. "]"

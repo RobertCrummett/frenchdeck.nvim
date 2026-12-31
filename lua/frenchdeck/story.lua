@@ -304,6 +304,13 @@ function M.open(target, fresh)
     end)
   end, "Fresh AI micro-story")
 
+  map("m", function()
+    stop_spinner(state)
+    worker().call(state.root, "stop_audio")
+    worker().set_status_listener(nil)
+    require("frenchdeck.map").open({ reuse_buf = state.buf })
+  end, "Open Global Course Map")
+
   map("?", function()
     state.show_keys = not state.show_keys
     render(state)

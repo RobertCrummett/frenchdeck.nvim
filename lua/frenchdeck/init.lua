@@ -142,6 +142,32 @@ function M.practice(target)
   require("frenchdeck.practice").open(target)
 end
 
+function M.map()
+  require("frenchdeck.map").open()
+end
+
+function M.switch_course(course_id)
+  local root = M.find_repo_root(0)
+  if not root then
+    vim.notify("frenchdeck: open Neovim inside your language course repo first", vim.log.levels.WARN)
+    return
+  end
+  local course = require("frenchdeck.course")
+  if course_id and course_id ~= "" then
+    local spec = course.set_active(root, course_id)
+    if spec then
+      vim.notify("Switched course to: " .. spec.name .. " (" .. spec.locale .. ")", vim.log.levels.INFO)
+      require("frenchdeck.map").open()
+    else
+      vim.notify("Course '" .. course_id .. "' not found", vim.log.levels.WARN)
+    end
+  else
+    course.pick_course(root, function()
+      require("frenchdeck.map").open()
+    end)
+  end
+end
+
 function M.open_daily()
   require("frenchdeck.practice").open("daily")
 end

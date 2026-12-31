@@ -5,9 +5,14 @@ end
 
 local rules = {
   { "fcHeader",      [[/^\s*\[[A-Z0-9-]\+\].*$/]] },
+  { "fcSection",     [[/^\s*──\s.*$/]] },
+  { "fcDailyRow",    [[/^\s*★\s.*$/]] },
+  { "fcDoneRow",     [[/^\s*[▶ ]\s*✓\s\[100%\].*$/]] },
+  { "fcNextRow",     [[/^\s*▶\s.*$/]] },
+  { "fcLockedRow",   [[/^\s*·\s\[LOCK\].*$/]] },
   { "fcRule",        [[/^\s*─\+$/]] },
   { "fcTask",        [[/^\s*TASK:.*$/]] },
-  { "fcLabel",       [[/^\s*\(Prompt\|Cloze\|Hint\|Pattern\|French\|Spoken\|Written\|IPA\|Source\|Note\|Pronunciation Guide\|Coach\|Feedback\|Your Attempt\|Native pitch\|Your pitch\|Target\|Heard\|Result\|Focus\|Prosody\|FSRS\|Shadowed\|Question\):/]] },
+  { "fcLabel",       [[/^\s*\(Overall\|Prompt\|Cloze\|Hint\|Pattern\|French\|Spoken\|Written\|IPA\|Source\|Note\|Pronunciation Guide\|Coach\|Feedback\|Your Attempt\|Native pitch\|Your pitch\|Target\|Heard\|Result\|Focus\|Prosody\|FSRS\|Shadowed\|Question\):/]] },
   { "fcFrenchLine",  [[/^\s*French:\s*\zs.*$/]] },
   { "fcSpokenLine",  [[/^\s*Spoken:\s*\zs.*$/]] },
   { "fcHintLine",    [[/^\s*Hint:\s*\zs.*$/]] },
@@ -28,6 +33,11 @@ end
 
 local links = {
   fcHeader = "Title",
+  fcSection = "Title",
+  fcDailyRow = "Special",
+  fcDoneRow = "DiagnosticOk",
+  fcNextRow = "Statement",
+  fcLockedRow = "Comment",
   fcRule = "Comment",
   fcTask = "Statement",
   fcLabel = "Label",

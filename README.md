@@ -6,15 +6,18 @@ All deck parsing, FSRS-4.5 scheduling (`data/progress.json`), editable struggle 
 
 ## Quick Start
 
-Open Neovim in your French repo and launch a clean, **1-card-at-a-time Duolingo-style practice buffer** (zero YAML clutter):
+Open Neovim in your course repo and launch the **Global Course Map** or a **1-card-at-a-time practice buffer** (zero YAML clutter):
 
 ```vim
-:FrenchPractice        " Interleaved daily session (recommended)
+:CourseMap             " Global Course Map & Navigation Hub (:FrenchMap)
+:FrenchPractice        " Interleaved daily session (:CoursePractice)
 :FrenchPractice a1     " Practice your active A1 lesson
 :FrenchStory a1        " Graded i+1 micro-story with audio & comprehension Qs
+:CourseSwitch          " Switch language or dialect pack (e.g. fr-paris vs fr-ca)
 :FrenchAudioPack       " Export hands-free WAV drill track for walking/commuting
-:FrenchUnits           " Pick any A1 -> C2 lesson
 ```
+
+When you finish the last card of a lesson and press `<Enter>` (or press `C` to complete a lesson), `frenchdeck.nvim` transitions straight to the **Course Map** with a completion banner and places your cursor directly on the **next unlocked lesson** so pressing `<Enter>` starts Lesson 2 immediately. Press `m` anytime during practice to view the Course Map.
 
 Inside the practice buffer: a persistent background worker keeps Kokoro TTS, SQLite, and decks hot in memory and pre-caches upcoming cards for instant audio playback. Only the 3–4 context-relevant keys appear in the footer (press `?` for all commands, `<Esc>` to stop audio, `<Enter>` for the current card's exercise, `<Tab>`/`<S-Tab>` to flip cards, `q` to quit).
 

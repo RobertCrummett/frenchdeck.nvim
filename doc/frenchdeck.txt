@@ -10,11 +10,12 @@ CONTENTS                                                 *frenchdeck-contents*
     5. Evidence-Based Learning Method (SLA) .......... |frenchdeck-method|
     6. Auto-Graded Drills & Progress Logging ......... |frenchdeck-progress|
     7. Commands ...................................... |frenchdeck-commands|
-    8. Deck YAML Format .............................. |frenchdeck-format|
-    9. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
-   10. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
-   11. LaTeX-Style French Accents (lmap) ............. |frenchdeck-accents|
-   12. Troubleshooting ............................... |frenchdeck-troubleshoot|
+    8. Course Packs & Multi-Dialect Format ........... |frenchdeck-courses|
+    9. Deck YAML Format .............................. |frenchdeck-format|
+   10. Highlighting & Colorschemes ................... |frenchdeck-highlighting|
+   11. Plain-English Pronunciation & IPA Guide ....... |frenchdeck-ipa|
+   12. LaTeX-Style French Accents & Digraphs ......... |frenchdeck-accents|
+   13. Troubleshooting ............................... |frenchdeck-troubleshoot|
 
 ==============================================================================
 1. INTRODUCTION                                             *frenchdeck-intro*
@@ -38,15 +39,29 @@ Design philosophy:
     highlight groups (`String`, `Special`, `Title`, `Comment`, etc.).
 
 ==============================================================================
-2. QUICK START                                         *frenchdeck-quickstart*
+2. QUICK START & GLOBAL COURSE MAP                     *frenchdeck-quickstart*
                                                          *frenchdeck-practice*
+                                                              *frenchdeck-map*
 
-Launch Neovim in your `french` repo and start a distraction-free,
-one-card-at-a-time Duolingo-style practice buffer (zero YAML clutter): >vim
-    :FrenchPractice              " Interleaved daily session (recommended)
+Launch Neovim in your course repo and open either the **Global Course Map**
+or a distraction-free, 1-card-at-a-time practice buffer: >vim
+    :CourseMap                   " Global Course Map & Navigation Hub (:FrenchMap)
+    :FrenchPractice              " Interleaved daily session (:CoursePractice)
     :FrenchPractice a1           " Practice your active A1 lesson
-    :FrenchUnits                 " Pick any CEFR lesson (A1 -> C2)
+    :CourseSwitch                " Switch language / dialect pack (e.g. fr-paris vs fr-ca)
 <
+Global Course Map (|:CourseMap| / |:FrenchMap|) ~
+    Displays your overall course mastery bar, streak, XP, active struggles,
+    and every CEFR unit (`A1` -> `C2`) with live completion status (`✓ [100%]`,
+    `▶` recommended next lesson, `[LOCK]` prerequisites).
+    - Your cursor lands automatically on the `▶` next recommended lesson —
+      press `<Enter>` to launch it immediately!
+    - Whenever you finish the last card of a lesson and press `<Enter>` (or
+      press `C` to complete a lesson), `frenchdeck` transitions straight back
+      to the Course Map with a completion banner and places your cursor on
+      the newly unlocked next lesson.
+    - Press `m` anytime inside a practice or story buffer to jump to the Map.
+
 Inside the 1-card practice buffer (`filetype=frenchcard`), only ONE card
 appears at a time with a clear `TASK:`, a live activity spinner when audio
 or mic recording is running, and a context-aware footer showing ONLY the
@@ -75,7 +90,8 @@ current + next card's audio in the background for near-instant playback:
     `g`            Ask Glimmer coach (falls back to offline IPA guide)
     `y` / `x`      Quick "Got it" (Pass + advance) / "Practice again"
     `u`            Undo last logged review
-    `C`            Mark entire lesson complete & unlock next units
+    `m`            Open Global Course Map & Navigation Dashboard
+    `C`            Complete lesson & transition to Course Map (next lesson!)
     `o`            Open underlying raw read-only YAML deck
     `?` / `g?`     Toggle inline key legend / open this help manual
     `q`            Close practice buffer
@@ -224,7 +240,15 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
 ==============================================================================
 7. COMMANDS                                             *frenchdeck-commands*
 
-*:FrenchPractice* [daily|a1|a2|b1|b2|c1|c2|<unit_id>]
+*:CourseMap* / *:FrenchMap* / *:FrenchCourse*
+    Open the Global Course Map & Navigation Dashboard showing overall course
+    mastery, CEFR progression tree, and cursor placed on your next lesson.
+
+*:CourseSwitch* [course_id]
+    Switch between installed language or regional dialect course packs (for
+    example `fr-paris` Parisian French vs `fr-ca` Canadian French).
+
+*:CoursePractice* / *:FrenchPractice* [daily|a1|a2|b1|b2|c1|c2|<unit_id>]
     Open the distraction-free, 1-card-at-a-time Duolingo-style practice
     buffer. Defaults to the current deck's unit (if inside a YAML deck) or
     `daily` (today's interleaved session).
@@ -331,10 +355,46 @@ Editable, Portable Struggle History (`data/struggles.yaml`) ~
     Open the unit's sidecar Markdown notes file (`data/notes/<unit>.md`).
 
 ==============================================================================
-8. DECK YAML FORMAT                                       *frenchdeck-format*
+8. COURSE PACKS & MULTI-DIALECT FORMAT                    *frenchdeck-courses*
 
-Files matching `decks/<level>/*.yaml` automatically receive
-`filetype=frenchdeck`. Each card is a YAML list entry: >yaml
+The core framework (FSRS-4.5, Course Map, 1-card practice UI, variable
+practice, struggle history, audio/LLM workers) is decoupled from any single
+language or dialect. A course pack is defined by a `curriculum.yaml` file
+located at `<root>/decks/curriculum.yaml` (default course) or under
+`<root>/courses/<course_id>/curriculum.yaml` (additional courses/dialects,
+with isolated progress under `data/courses/<course_id>/`): >yaml
+
+    course:
+      id: fr-ca
+      name: "Canadian / Québécois French"
+      language: fr
+      locale: fr-CA
+      native_language: en
+      target_label: French
+      written_label: Written
+      spoken_label: "Spoken (Québécois)"
+      tts_voice: ff_siwis
+      espeak_lang: fr-ca
+      keymap: fr_latex
+
+    units:
+      - id: a1.quebecois_greetings
+        cefr: A1
+        title: "Greetings & Everyday Québécois Contractions"
+        deck_file: "a1/01_greetings.yaml"
+        prerequisites: []
+<
+Language packs (`lua/frenchdeck/lang.lua` and `learn/langs/`) provide
+locale-aware IPA plain-English tables and phoneme coaching cues (e.g. `fr-FR`
+Parisian vs `fr-CA` Québécois `/t͡s/`, `/d͡z/` affrication and distinct `/œ̃/`).
+
+==============================================================================
+9. DECK YAML FORMAT                                       *frenchdeck-format*
+
+Files matching `decks/<level>/*.yaml` (or `courses/<id>/<level>/*.yaml`)
+receive `filetype=frenchdeck`. Both language-neutral keys (`prompt`,
+`target_written`, `target_spoken`, `a_target`, `a_prompt`) and French keys
+(`en`, `fr_written`, `fr_spoken`, `a_fr`, `a_en`) are supported: >yaml
 
     - id: a1-conv-001
       unit: a1.everyday_contractions
@@ -357,7 +417,7 @@ Files matching `decks/<level>/*.yaml` automatically receive
 <
 
 ==============================================================================
-9. HIGHLIGHTING & COLORSCHEMES                      *frenchdeck-highlighting*
+10. HIGHLIGHTING & COLORSCHEMES                     *frenchdeck-highlighting*
 
 Every syntax group uses `hi def link` to a built-in Neovim group, so it
 adapts seamlessly to any light or dark colorscheme:
@@ -381,7 +441,7 @@ To customize any group in your `init.lua`: >lua
 <
 
 ==============================================================================
-10. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                  *frenchdeck-ipa*
+11. PLAIN-ENGLISH PRONUNCIATION & IPA GUIDE                  *frenchdeck-ipa*
                                                    *frenchdeck-pronunciation*
 
 Use `:help frenchdeck-ipa` (or press `<leader>fi` on any card) whenever you
@@ -422,7 +482,7 @@ CONSONANTS & GLIDES ~
             following vowel (e.g., "les yeux" -> "lay-zyø").
 
 ==============================================================================
-11. LATEX-STYLE FRENCH ACCENTS & DIGRAPHS                *frenchdeck-accents*
+12. LATEX-STYLE FRENCH ACCENTS & DIGRAPHS                *frenchdeck-accents*
                                                         *frenchdeck-digraphs*
 
 `frenchdeck.nvim` installs conflict-free, buffer-local Neovim language
@@ -495,7 +555,7 @@ Examples (LaTeX `lmap`): >
 Disable by default via `require("frenchdeck").setup({ latex_accents = false })`.
 
 ==============================================================================
-12. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
+13. TROUBLESHOOTING                                  *frenchdeck-troubleshoot*
 
 Audio says VRAM conflict with Skydive daemon ~
     Restart Skydive once (`.\voice.ps1 stop; .\voice.ps1 start`) so it opens
@@ -508,3 +568,4 @@ Repo root not detected ~
 
 ==============================================================================
 vim:tw=78:ts=8:noet:ft=help:norl:
+
